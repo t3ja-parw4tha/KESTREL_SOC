@@ -69,6 +69,7 @@ PERMISSIONS: dict[str, list[str]] = {
         "alerts:assign",    # Can assign to others / reassign
         "incidents:read",
         "incidents:write",
+        "ingest:write",
         "mitre:read",
         "ai:generate",
         "dashboard:read",

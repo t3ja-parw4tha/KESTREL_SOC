@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import { Toaster, toast, useSonner } from 'sonner'
 import { X } from 'lucide-react'
@@ -30,6 +30,7 @@ import { SetupWizard } from '@/pages/SetupWizard'
 import { Login } from '@/pages/Login'
 import { Landing } from '@/pages/Landing'
 import { NotFound } from '@/pages/NotFound'
+import { Cases } from '@/pages/Cases'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -59,7 +60,12 @@ function SetupCheck() {
       .then((r) => r.json())
       .then((d) => {
         if (!d.setup_complete) {
-          navigate('/setup')
+          fetch('/api/v1/auth/demo-status')
+            .then((r) => r.json())
+            .then((demo) => {
+              if (!demo.demo_mode) navigate('/setup')
+            })
+            .catch(() => navigate('/setup'))
         }
       })
       .catch(() => { })
@@ -68,10 +74,42 @@ function SetupCheck() {
   return null
 }
 
+function DemoAwareLanding() {
+  const navigate = useNavigate()
+  const [ready, setReady] = useState(false)
+  const [demoMode, setDemoMode] = useState(false)
+
+  useEffect(() => {
+    fetch('/api/v1/auth/demo-status')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.demo_mode) {
+          navigate('/app', { replace: true })
+        } else {
+          setDemoMode(false)
+          setReady(true)
+        }
+      })
+      .catch(() => {
+        setDemoMode(false)
+        setReady(true)
+      })
+  }, [navigate])
+
+  if (!ready || demoMode) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="w-8 h-8 rounded-full border-4 border-blue-500/30 border-t-blue-500 animate-spin" />
+      </div>
+    )
+  }
+  return <Landing />
+}
+
 function AppRoutes() {
   return (
     <Routes>
-      <Route path="/" element={<Landing />} />
+      <Route path="/" element={<DemoAwareLanding />} />
       <Route path="/setup" element={<SetupWizard />} />
       <Route path="/login" element={<Login />} />
       <Route
@@ -87,6 +125,7 @@ function AppRoutes() {
         <Route path="alerts/:id" element={<AlertDetail />} />
         <Route path="incidents" element={<Incidents />} />
         <Route path="incidents/:id" element={<IncidentDetail />} />
+        <Route path="cases" element={<Cases />} />
         <Route path="assets" element={<Assets />} />
         <Route path="mitre" element={<MitreCoverage />} />
         <Route path="hunting" element={<ThreatHunting />} />

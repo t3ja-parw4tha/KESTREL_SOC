@@ -16,7 +16,8 @@ KESTREL is an open-source AI-assisted SOC platform built for security analysts. 
 
 **Key capabilities:**
 
-- Multi-source log ingestion (Sentinel, GuardDuty, Suricata, Defender, Snort, Windows Event Log, Syslog, Zeek)
+- Multi-source log ingestion (Sentinel, GuardDuty, Suricata, Defender, Snort, Windows Event Log, Syslog, Zeek, Microsoft Purview DLP)
+- One-click Live Demo / Attack Replay with no external API keys
 - Automatic MITRE ATT&CK technique mapping on every ingested alert
 - Risk scoring and alert correlation via a decision engine
 - AI-powered triage: plain-English summaries, key facts, remediation steps, next actions
@@ -143,7 +144,17 @@ npm run dev
 
 Go to `http://localhost:5173`
 
-You’ll see the **landing page**. Use **Get started** to run the first-time **Setup Wizard** (create admin account, optional AI provider), or **Sign in** if you’ve already set up. On first launch with no admin account, visiting the app will redirect you to the Setup Wizard.
+With the default `DEMO_MODE=true`, KESTREL opens **directly on the live SOC dashboard** and starts a seamless demo analyst session. No login or sign-up is required for the portfolio walkthrough.
+
+Click **Live Demo / Attack Replay** on the dashboard to ingest three synthetic multi-stage scenarios:
+
+1. Brute-force and credential compromise
+2. Microsoft Purview DLP data exfiltration
+3. Endpoint malware lateral movement
+
+The replay uses the real ingest pipeline: parsers, MITRE mapping, risk scoring, correlation, and playbooks. If OpenAI/Anthropic keys are absent, rule-based triage is used automatically.
+
+Set `DEMO_MODE=false` to restore the landing page, setup wizard, and strict login flow. Backend JWT/RBAC enforcement stays enabled in both modes.
 
 ---
 
@@ -217,6 +228,7 @@ All settings are saved to your local `.env` file only — they are never committ
 | Windows Event Log | OS | Push via `/api/v1/ingest` |
 | Syslog | Generic | Push via `/api/v1/ingest` |
 | Zeek | Network | Push via `/api/v1/ingest` |
+| Microsoft Purview DLP | Cloud DLP | Push via `/api/v1/ingest` (`source: Purview`) or `python -m ingestors.microsoft_purview --demo` |
 
 ### Sending Logs via API (Push Model)
 
@@ -467,6 +479,7 @@ kestrel/
 │   │   │   └── SetupWizard.tsx
 │   │   └── security/        # AuthContext, ProtectedRoute, session handling
 │   └── templates/           # Jinja2 templates (server-rendered fallback)
+├── ingestors/               # Push ingestors, including Microsoft Purview DLP
 ├── tests/                   # Pytest suite (unit, integration, security)
 ├── scripts/
 │   ├── create_admin.py      # CLI admin user creation
@@ -527,6 +540,7 @@ KESTREL is built with secure defaults appropriate for SOC environments:
 | `ABUSEIPDB_API_KEY` | No | AbuseIPDB API key (enrichment) |
 | `SLACK_WEBHOOK_URL` | No | Slack incoming webhook (notifications) |
 | `DEBUG` | No | `true` for development (default: false) |
+| `DEMO_MODE` | No | `true` (default) enables the seamless dashboard demo session. Set `false` for strict login. Protected APIs still require JWT. |
 
 All of these can be set through the Settings UI after first login — no need to edit `.env` manually.
 

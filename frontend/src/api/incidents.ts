@@ -47,6 +47,7 @@ export interface IncidentDetail {
     actor?: string
   }>
   recommended_actions: string[]
+  notes?: Array<{ id: string; author: string; body: string; created_at: string }>
 }
 
 export interface IncidentsResponse {

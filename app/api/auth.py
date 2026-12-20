@@ -185,6 +185,76 @@ async def setup_status(db: AsyncSession = Depends(get_db)):
     return {"setup_complete": count > 0}
 
 
+@router.get("/demo-status")
+async def demo_status():
+    """Public flag used by the frontend to start a seamless demo session."""
+    settings = get_settings()
+    return {
+        "demo_mode": bool(settings.demo_mode),
+        "strict_auth": not bool(settings.demo_mode),
+    }
+
+
+@router.post("/demo-session")
+async def demo_session(
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
+    """Issue a real JWT for the demo analyst when DEMO_MODE is enabled.
+
+    Protected APIs still require this token. When DEMO_MODE is false the
+    endpoint returns 404 so production deployments stay fail-closed.
+    """
+    import secrets
+
+    settings = get_settings()
+    if not settings.demo_mode:
+        raise HTTPException(status_code=404, detail="Demo mode is disabled")
+
+    username = "demo-analyst"
+    result = await db.execute(select(User).where(User.username == username))
+    user = result.scalar_one_or_none()
+    if user is None:
+        user = User(
+            username=username,
+            email="demo-analyst@kestrel.local",
+            password_hash=hash_password(secrets.token_urlsafe(24) + "Aa1!"),
+            role="senior_analyst",
+            is_active=True,
+            updated_at=datetime.now(timezone.utc),
+        )
+        db.add(user)
+        await db.flush()
+
+    access_token, _ = create_access_token(user.id, user.role)
+    refresh_token, refresh_jti = create_refresh_token(user.id, user.role)
+    client_ip = request.client.host if request.client else None
+    await create_session(
+        db,
+        user.id,
+        refresh_jti,
+        client_ip,
+        request.headers.get("user-agent"),
+    )
+    _add_identity_audit(
+        db,
+        action="auth.demo_session",
+        actor=str(user.id),
+        target=str(user.id),
+        details={"username": user.username, "role": user.role, "ip_address": client_ip},
+    )
+    expires_in = getattr(settings, "access_token_expire_minutes", 15) * 60
+    _set_refresh_cookie(response, refresh_token)
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "expires_in": expires_in,
+        "user": {"id": str(user.id), "username": user.username, "role": user.role},
+        "demo_mode": True,
+    }
+
+
 @router.get("/csrf-token")
 async def csrf_token(data: dict = Depends(get_csrf_token)):
     """Return a CSRF token bound to the current server session."""

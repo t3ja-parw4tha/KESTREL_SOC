@@ -31,6 +31,14 @@ interface LiveCoverageEntry {
 interface LiveCoverageResponse {
   coverage: LiveCoverageEntry[];
   total_techniques: number;
+  gap_recommendations?: Array<{
+    technique_id: string;
+    technique_name: string;
+    tactic?: string;
+    priority: string;
+    recommendation: string;
+    data_sources: string;
+  }>;
 }
 
 const mitreTactics: Tactic[] = [
@@ -184,19 +192,17 @@ const MitreCoverage = () => {
     return Object.fromEntries(liveCoverageData.coverage.map((e) => [e.technique_id, e]));
   }, [liveCoverageData]);
 
-  // Merge live data over static fallback data
+  // Overlay live detections only — never invent coverage from static sample counts
   const mergedTactics = useMemo<Tactic[]>(() => {
-    if (Object.keys(liveCoverageMap).length === 0) return mitreTactics;
     return mitreTactics.map((tactic) => ({
       ...tactic,
       techniques: tactic.techniques.map((tech) => {
         const live = liveCoverageMap[tech.id];
-        if (!live) return tech;
         return {
           ...tech,
-          detected: live.alert_count > 0,
-          alertCount: live.alert_count,
-          severity: (live.max_severity as Technique["severity"]) ?? tech.severity,
+          detected: Boolean(live && live.alert_count > 0),
+          alertCount: live?.alert_count ?? 0,
+          severity: (live?.max_severity as Technique["severity"]) ?? tech.severity,
         };
       }),
     }));
@@ -312,6 +318,26 @@ const MitreCoverage = () => {
               <span className="text-[9px] shrink-0 px-1.5 py-0.5 rounded bg-destructive/15 text-destructive border border-destructive/30">No detections</span>
             </div>
           ))}
+        </div>
+      </div>
+
+      <div className="glass-card rounded-xl p-4">
+        <h2 className="text-sm font-semibold mb-3">Actionable Coverage Recommendations</h2>
+        <div className="space-y-2">
+          {(liveCoverageData?.gap_recommendations ?? []).slice(0, 8).map((rec) => (
+            <div key={rec.technique_id} className="rounded-lg border border-border/40 bg-muted/20 p-2.5">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] text-muted-foreground">{rec.technique_id}</span>
+                <span className="text-xs font-medium">{rec.technique_name}</span>
+                <span className="text-[9px] uppercase text-amber-400">{rec.priority}</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">{rec.recommendation}</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">Data sources: {rec.data_sources}</p>
+            </div>
+          ))}
+          {(liveCoverageData?.gap_recommendations ?? []).length === 0 && (
+            <p className="text-xs text-muted-foreground">Replay the live demo or ingest alerts to generate gap recommendations.</p>
+          )}
         </div>
       </div>
 

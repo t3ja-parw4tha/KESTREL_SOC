@@ -97,6 +97,24 @@ def correlate_alerts(
                     f"{current.source_ip}|{now.isoformat()[:16]}"
                 )
 
+        # Rule 3b: same user within 15 minutes for DLP / data campaigns
+        current_is_dlp = (current.source or "").lower() == "purview" or (current.category or "") == "Data"
+        other_is_dlp = (other.source or "").lower() == "purview" or (other.category or "") == "Data"
+        if (
+            current_is_dlp
+            and other_is_dlp
+            and current.user_id
+            and current.user_id == other.user_id
+            and abs((now - other_ts).total_seconds()) <= 15 * 60
+        ):
+            if other.id not in correlated:
+                correlated.append(other.id)
+            if rule_triggered is None:
+                rule_triggered = "same_user_15min"
+                incident_group_id = _make_incident_group_id(
+                    f"{current.user_id}|{now.isoformat()[:16]}"
+                )
+
         # Rule 4: same MITRE technique within 30 minutes (campaign detection)
         curr_mitre = _get_mitre_ids(current)
         other_mitre = _get_mitre_ids(other)

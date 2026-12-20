@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import Alert, AuditLog, CaseRecord
+from app.models import Alert, AuditLog, CaseNote, CaseRecord
 from app.models.case import CaseSeverity, CaseStatus
 from app.security.csrf import verify_csrf
 from app.security.rbac import require_permission
@@ -359,3 +359,125 @@ async def update_case(
     await db.commit()
     await db.refresh(row)
     return _case_to_response(row)
+
+
+class CaseNoteCreate(BaseModel):
+    body: str = Field(..., min_length=1, max_length=4000)
+
+
+class CaseNoteResponse(BaseModel):
+    id: str
+    case_id: str
+    author: str
+    body: str
+    created_at: str | None
+
+
+@router.get("/{case_id}/notes", response_model=list[CaseNoteResponse])
+async def list_case_notes(
+    case_id: str,
+    _user: Annotated[dict, Depends(require_permission("cases:read"))],
+    db: AsyncSession = Depends(get_db),
+):
+    row = await db.get(CaseRecord, case_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Case not found")
+    notes = (
+        await db.execute(
+            select(CaseNote).where(CaseNote.case_id == case_id).order_by(CaseNote.created_at.asc())
+        )
+    ).scalars().all()
+    return [
+        CaseNoteResponse(
+            id=n.id,
+            case_id=n.case_id,
+            author=n.author,
+            body=n.body,
+            created_at=n.created_at.isoformat() if n.created_at else None,
+        )
+        for n in notes
+    ]
+
+
+@router.post("/{case_id}/notes", response_model=CaseNoteResponse, status_code=status.HTTP_201_CREATED)
+async def add_case_note(
+    case_id: str,
+    body: CaseNoteCreate,
+    user: Annotated[dict, Depends(require_permission("cases:write"))],
+    _csrf: Annotated[None, Depends(verify_csrf)],
+    db: AsyncSession = Depends(get_db),
+):
+    row = await db.get(CaseRecord, case_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Case not found")
+    note = CaseNote(
+        id=str(uuid.uuid4()),
+        case_id=case_id,
+        author=str(user.get("username") or user.get("sub") or "analyst"),
+        body=body.body.strip(),
+    )
+    db.add(note)
+    await _write_case_audit(
+        db,
+        actor=str(user.get("sub")) if user.get("sub") else None,
+        action="case_note_added",
+        case_id=case_id,
+        details={"note_id": note.id},
+    )
+    await db.commit()
+    await db.refresh(note)
+    return CaseNoteResponse(
+        id=note.id,
+        case_id=note.case_id,
+        author=note.author,
+        body=note.body,
+        created_at=note.created_at.isoformat() if note.created_at else None,
+    )
+
+
+@router.get("/{case_id}/export")
+async def export_case(
+    case_id: str,
+    _user: Annotated[dict, Depends(require_permission("cases:read"))],
+    db: AsyncSession = Depends(get_db),
+    format: str = Query("json", pattern="^(json|markdown)$"),
+):
+    row = await db.get(CaseRecord, case_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Case not found")
+    notes = (
+        await db.execute(
+            select(CaseNote).where(CaseNote.case_id == case_id).order_by(CaseNote.created_at.asc())
+        )
+    ).scalars().all()
+    payload = _case_to_response(row).model_dump()
+    payload["notes"] = [
+        {
+            "id": n.id,
+            "author": n.author,
+            "body": n.body,
+            "created_at": n.created_at.isoformat() if n.created_at else None,
+        }
+        for n in notes
+    ]
+    if format == "json":
+        return payload
+    from fastapi.responses import PlainTextResponse
+
+    lines = [
+        f"# Case Report: {payload['title']}",
+        "",
+        f"- Case ID: `{payload['id']}`",
+        f"- Status: {payload['status']}",
+        f"- Severity: {payload['severity']}",
+        f"- Owner: {payload['owner']}",
+        "",
+        payload.get("description") or "No description.",
+        "",
+        "## Notes",
+    ]
+    if not payload["notes"]:
+        lines.append("- No notes recorded.")
+    for note in payload["notes"]:
+        lines.append(f"- {note['created_at']}: {note['author']}: {note['body']}")
+    return PlainTextResponse("\n".join(lines) + "\n", media_type="text/markdown")

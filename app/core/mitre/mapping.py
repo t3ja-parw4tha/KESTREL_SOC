@@ -146,6 +146,7 @@ def map_alert_to_techniques(alert: "NormalizedAlert") -> list[MitreTechnique]:
     elif category == "Data":
         add("T1213")   # Data from Information Repositories
         add("T1530")   # Data from Cloud Storage Object
+        _map_purview_dlp(alert, add)
     elif category == "Persistence":
         add("T1053")   # Scheduled Task/Job
         add("T1136")   # Create Account
@@ -163,8 +164,41 @@ def map_alert_to_techniques(alert: "NormalizedAlert") -> list[MitreTechnique]:
         add("T1110")
     if source_lower == "guardduty":
         add("T1190")   # Exploit Public-Facing Application
+    if source_lower == "purview":
+        _map_purview_dlp(alert, add)
 
     return result
+
+
+def _map_purview_dlp(alert: "NormalizedAlert", add) -> None:
+    """Map Purview DLP / Insider Risk alerts onto Collection and Exfiltration."""
+    raw = alert.raw or {}
+    alert_type = (
+        (alert.alert_type or "")
+        or str(raw.get("AlertType") or raw.get("alert_type") or raw.get("Operation") or "")
+    ).lower()
+    title = (alert.title or "").lower()
+    blob = f"{alert_type} {title}"
+    add("T1213")
+    if any(token in blob for token in ("usb", "removable", "physical")):
+        add("T1052")
+        add("T1074")
+    if any(token in blob for token in ("email", "outbound", "exchange")):
+        add("T1114")
+        add("T1567")
+    if any(token in blob for token in ("share", "saas", "cloud", "sharepoint", "onedrive")):
+        add("T1530")
+        add("T1567")
+    if any(token in blob for token in ("copilot", "prompt", "ai")):
+        add("T1213")
+        add("T1567")
+    if any(token in blob for token in ("bulk", "download", "insider")):
+        add("T1530")
+        add("T1074")
+        add("T1567")
+    if not any(token in blob for token in ("usb", "email", "share", "copilot", "bulk", "insider")):
+        add("T1048")
+        add("T1567")
 
 
 def get_mitre_techniques_for_alert(

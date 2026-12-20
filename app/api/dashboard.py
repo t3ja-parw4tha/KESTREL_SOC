@@ -334,8 +334,8 @@ async def get_dashboard_stats(
     )
     _t: dict[str, tuple[int, int]] = {}
     for row in trend_rows.all():
-        sev = (row.severity.value if hasattr(row.severity, "value") else str(row.severity or "")).lower()
-        _t[sev] = (int(row.current or 0), int(row.previous or 0))
+        sev_key = (row.severity.value if hasattr(row.severity, "value") else str(row.severity or "")).lower()
+        _t[sev_key] = (int(row.current or 0), int(row.previous or 0))
 
     total_curr = sum(v[0] for v in _t.values())
     total_prev = sum(v[1] for v in _t.values())

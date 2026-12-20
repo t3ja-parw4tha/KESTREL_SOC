@@ -19,6 +19,7 @@ ALLOWED_INGEST_SOURCES = frozenset(
         "Elastic",
         "Splunk",
         "QRadar",
+        "Purview",
     }
 )
 

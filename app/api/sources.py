@@ -157,6 +157,15 @@ SOURCE_CATALOG: list[dict[str, Any]] = [
         "push": False,
     },
     {
+        "id": "purview",
+        "name": "Microsoft Purview DLP",
+        "type": "Cloud",
+        "required": [],
+        "description": "Purview DLP and Insider Risk alerts via push ingest or the Purview ingestor",
+        "push": True,
+        "status": "push_ready",
+    },
+    {
         "id": "google-workspace",
         "name": "Google Workspace",
         "type": "Email",

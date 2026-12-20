@@ -5,6 +5,7 @@ Order of registration (last added = first to run): Request ID → Security heade
 → CORS → Rate limit → Request validation → Audit.
 """
 
+import asyncio
 import ipaddress
 import json
 import logging
@@ -311,25 +312,29 @@ class AuditLoggingMiddleware(BaseHTTPMiddleware):
         elif status == 401:
             details = "suspicious:repeated_401"
 
-        async with SessionLocal() as db:
-            try:
-                audit_entry = AuditLog(
-                    id=str(uuid.uuid4()),
-                    action="request",
-                    request_id=str(request_id) if request_id else None,
-                    method=method,
-                    path=path[:512],
-                    status_code=status,
-                    analyst=str(user_id) if user_id else None,
-                    ip_address=real_ip,
-                    user_agent=user_agent,
-                    duration_ms=round(duration_ms, 2),
-                    details={"raw": details} if details else None,
-                )
-                db.add(audit_entry)
-                await db.commit()
-            except Exception as e:
-                logger.warning("Audit log write failed: %s", e)
+        async def _write_request_audit() -> None:
+            async with SessionLocal() as db:
+                try:
+                    audit_entry = AuditLog(
+                        id=str(uuid.uuid4()),
+                        action="request",
+                        request_id=str(request_id) if request_id else None,
+                        method=method,
+                        path=path[:512],
+                        status_code=status,
+                        analyst=str(user_id) if user_id else None,
+                        ip_address=real_ip,
+                        user_agent=user_agent,
+                        duration_ms=round(duration_ms, 2),
+                        details={"raw": details} if details else None,
+                    )
+                    db.add(audit_entry)
+                    await db.commit()
+                except Exception as e:
+                    logger.warning("Audit log write failed: %s", e)
+
+        # Do not block the response on SQLite audit writes; the log is still persisted.
+        asyncio.create_task(_write_request_audit())
 
         return response
 

@@ -162,4 +162,66 @@ async def get_mitre_coverage(
         # Live coverage list for frontend overlay (P6-6)
         "coverage": list(live_coverage.values()),
         "total_techniques": len(live_coverage),
+        "gap_recommendations": _gap_recommendations(techniques_out),
     }
+
+
+_GAP_PLAYBOOKS: dict[str, dict[str, str]] = {
+    "T1078": {
+        "priority": "high",
+        "recommendation": "Add identity detections for anomalous valid-account use and impossible travel.",
+        "data_sources": "Sign-in logs, IdP risk events",
+    },
+    "T1053": {
+        "priority": "high",
+        "recommendation": "Monitor scheduled task and cron creation on servers and endpoints.",
+        "data_sources": "Windows 4698/4702, Linux cron logs",
+    },
+    "T1052": {
+        "priority": "high",
+        "recommendation": "Ingest endpoint DLP for removable media and USB copy operations.",
+        "data_sources": "Microsoft Purview Endpoint DLP",
+    },
+    "T1567": {
+        "priority": "high",
+        "recommendation": "Alert on anonymous or external sharing of sensitive cloud objects.",
+        "data_sources": "Purview DLP, SharePoint/OneDrive audit",
+    },
+    "T1114": {
+        "priority": "medium",
+        "recommendation": "Detect mailbox collection and outbound mail with sensitive information types.",
+        "data_sources": "Exchange audit, Purview DLP",
+    },
+    "T1021": {
+        "priority": "high",
+        "recommendation": "Correlate remote service logons with unusual source hosts.",
+        "data_sources": "Windows 4624 logon type 3/10, EDR",
+    },
+    "T1486": {
+        "priority": "high",
+        "recommendation": "Detect mass file encryption and backup tampering.",
+        "data_sources": "EDR, file integrity monitoring",
+    },
+}
+
+
+def _gap_recommendations(techniques_out: list[dict]) -> list[dict]:
+    gaps = [t for t in techniques_out if int(t.get("alert_count") or 0) == 0]
+    recs: list[dict] = []
+    for gap in gaps:
+        preset = _GAP_PLAYBOOKS.get(gap["id"], {})
+        recs.append(
+            {
+                "technique_id": gap["id"],
+                "technique_name": gap["name"],
+                "tactic": gap.get("tactic_name"),
+                "priority": preset.get("priority", "medium"),
+                "recommendation": preset.get(
+                    "recommendation",
+                    f"Add a detection or telemetry source covering {gap['name']}.",
+                ),
+                "data_sources": preset.get("data_sources", "See ATT&CK data sources"),
+            }
+        )
+    recs.sort(key=lambda item: (0 if item["priority"] == "high" else 1, item["technique_id"]))
+    return recs[:20]

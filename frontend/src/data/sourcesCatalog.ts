@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Kestrel SOC Platform — Sources Catalog
-// Full integration definitions for all 29 supported log sources.
+// Full integration definitions for all supported log sources.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type SourceType =
@@ -2023,6 +2023,52 @@ export const SOURCE_CATALOG: SourceEntry[] = [
       '  -H "Content-Type: application/json" \\\n' +
       '  -d \'{"source":"zeek","events":[{"ts":1700000000.0,"uid":"CTest123","id_orig_h":"10.0.0.1","id_resp_h":"8.8.8.8","id_resp_p":53,"proto":"udp","log_type":"dns","query":"malicious-domain.ru"}]}\' | jq .',
     helpTags: ['zeek', 'bro', 'network analysis', 'ids', 'conn log', 'dns', 'ssl', 'push'],
+  },
+
+  // ── 30. Microsoft Purview DLP ────────────────────────────────────────────
+  {
+    id: 'purview',
+    name: 'Microsoft Purview DLP',
+    vendor: 'Microsoft',
+    type: 'Cloud',
+    push: true,
+    description: 'Purview DLP and Insider Risk alerts for endpoint, email, SaaS, and AI workloads.',
+    logoColor: '#0078d4',
+    logoBg: '#e6f2fb',
+    overview:
+      'Microsoft Purview Data Loss Prevention and Insider Risk Management detect sensitive data movement across endpoints, Exchange, SharePoint, and Copilot. ' +
+      'Kestrel accepts Purview alerts through POST /api/v1/ingest with source Purview, or via python -m ingestors.microsoft_purview. ' +
+      'Each alert is normalised with policy name, enforcement mode (Audit, Warn, Block), sensitive information types, and user/device context, then mapped to Collection and Exfiltration techniques.',
+    prerequisites: [
+      'Microsoft Purview DLP policies publishing alerts to your SIEM or webhook forwarder',
+      'Kestrel API token with ingest permission',
+      'Network connectivity to the Kestrel ingest endpoint',
+    ],
+    setupSteps: [
+      {
+        title: 'Export or forward Purview alerts',
+        body: 'Forward Purview DLP / Insider Risk alerts as JSON to the Kestrel ingest API. No Microsoft client secret is required for the push path.',
+      },
+      {
+        title: 'Send a test alert',
+        body: 'POST a Purview payload with source `Purview` and fields PolicyName, EnforcementMode, SensitiveInformationTypes, UserPrincipalName, and DeviceName.',
+      },
+    ],
+    envKeys: [],
+    examplePayload: JSON.stringify({
+      source: 'Purview',
+      events: [{
+        Title: 'Endpoint DLP: sensitive files copied to USB',
+        Severity: 'High',
+        AlertType: 'usb_exfiltration',
+        PolicyName: 'Block USB transfer of PII',
+        EnforcementMode: 'Audit',
+        SensitiveInformationTypes: ['PII', 'Source Code'],
+        UserPrincipalName: 'morgan.lee@examplecorp.local',
+        DeviceName: 'LAPTOP-FIN-014',
+      }],
+    }, null, 2),
+    helpTags: ['purview', 'dlp', 'insider risk', 'microsoft', 'exfiltration', 'pii', 'push'],
   },
 ]
 

@@ -168,6 +168,7 @@ async def dashboard_page(
 ):
     data = await _dashboard_data(db)
     return templates.TemplateResponse(
+        request,
         "dashboard.html",
         {"request": request, **data},
     )
@@ -186,6 +187,7 @@ async def alerts_page(
 ):
     stats = await _header_stats(db)
     return templates.TemplateResponse(
+        request,
         "alerts.html",
         {"request": request, **stats},
     )
@@ -228,6 +230,7 @@ async def alerts_table_fragment(
     result = await db.execute(q)
     rows = result.scalars().all()
     return templates.TemplateResponse(
+        request,
         "partials/alerts_table.html",
         {
             "request": request,
@@ -257,6 +260,7 @@ async def alert_detail_page(
     decision = dec_r.scalar_one_or_none()
     stats = await _header_stats(db)
     return templates.TemplateResponse(
+        request,
         "alert_detail.html",
         {
             "request": request,
@@ -299,6 +303,7 @@ async def incidents_page(
     incidents.sort(key=lambda x: (x["max_risk_score"] or 0), reverse=True)
     stats = await _header_stats(db)
     return templates.TemplateResponse(
+        request,
         "incidents.html",
         {"request": request, "incidents": incidents, "severity_color": _severity_color, **stats},
     )
@@ -311,6 +316,7 @@ async def sources_page(
 ):
     stats = await _header_stats(db)
     return templates.TemplateResponse(
+        request,
         "sources.html",
         {"request": request, **stats},
     )
@@ -336,6 +342,7 @@ async def incident_detail_page(
                 mitre_seen[t["technique_id"]] = t
     stats = await _header_stats(db)
     return templates.TemplateResponse(
+        request,
         "incident_detail.html",
         {
             "request": request,
@@ -375,6 +382,7 @@ async def mitre_page(
     coverage_pct = round(detected / len(TECHNIQUES) * 100, 1) if TECHNIQUES else 0
     stats = await _header_stats(db)
     return templates.TemplateResponse(
+        request,
         "mitre.html",
         {
             "request": request,

@@ -43,6 +43,25 @@ def calculate_risk_score(input_data: DecisionInput) -> int:
         if input_data.history.similar_alerts_7d > 10:
             score -= 10
 
+    # Purview DLP modifiers: enforcement mode and sensitive information types
+    raw = input_data.alert.raw or {}
+    source = (input_data.alert.source or "").lower()
+    if source == "purview" or (input_data.alert.category or "") == "Data":
+        mode = str(raw.get("EnforcementMode") or raw.get("enforcement_mode") or "").lower()
+        if mode == "audit":
+            score += 5
+        elif mode == "warn":
+            score += 10
+        elif mode == "block":
+            score += 15
+        sits = raw.get("SensitiveInformationTypes") or raw.get("sensitive_information_types") or []
+        sit_blob = " ".join(str(s) for s in sits).lower() if isinstance(sits, list) else str(sits).lower()
+        if any(token in sit_blob for token in ("pci", "phi", "pii", "source code", "ssn")):
+            score += 10
+        alert_type = str(raw.get("AlertType") or input_data.alert.alert_type or "").lower()
+        if "insider" in alert_type or "bulk" in alert_type:
+            score += 10
+
     # Enrichment modifier (from alert.enrichment)
     enrichment = input_data.alert.enrichment or {}
     vt = enrichment.get("virustotal") or {}
