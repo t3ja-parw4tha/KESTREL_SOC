@@ -19,8 +19,18 @@ async def test_demo_replay_requires_auth():
 
 @pytest.mark.asyncio
 async def test_demo_replay_ingests_three_scenarios():
+    os.environ["DEMO_MODE"] = "true"
+    get_settings.cache_clear()
     token, _ = create_access_token(user_id=1, role="admin")
     headers = {"Authorization": f"Bearer {token}"}
+    try:
+        await _replay_three_scenarios(headers)
+    finally:
+        os.environ["DEMO_MODE"] = "false"
+        get_settings.cache_clear()
+
+
+async def _replay_three_scenarios(headers: dict) -> None:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=headers) as client:
         response = await client.post(
             "/api/v1/demo/replay",
@@ -46,6 +56,17 @@ async def test_demo_replay_ingests_three_scenarios():
         playbooks = await client.get("/api/v1/playbooks")
         assert playbooks.status_code == 200
         assert any("Purview DLP" in (p.get("name") or "") for p in playbooks.json())
+
+
+@pytest.mark.asyncio
+async def test_demo_replay_disabled_when_demo_mode_false():
+    os.environ["DEMO_MODE"] = "false"
+    get_settings.cache_clear()
+    token, _ = create_access_token(user_id=1, role="admin")
+    headers = {"Authorization": f"Bearer {token}"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=headers) as client:
+        response = await client.post("/api/v1/demo/replay", json={"scenarios": []})
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio

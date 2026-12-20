@@ -5,7 +5,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response, HTTPException
-from sqlalchemy import delete, select, func
+from sqlalchemy import delete, or_, select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -154,11 +154,9 @@ async def first_time_setup(
     db: AsyncSession = Depends(get_db),
 ):
     """Create first admin user. Only works if no real users exist."""
-    count_r = await db.execute(
-        select(func.count()).select_from(User).where(User.username != "demo-analyst")
-    )
-    count = count_r.scalar()
-    if count and count > 0:
+    if body.username.strip().lower() == "demo-analyst":
+        raise HTTPException(status_code=400, detail="Username is reserved")
+    if await _setup_complete(db):
         raise HTTPException(
             status_code=403,
             detail="Setup already completed. Use admin account.",
@@ -182,11 +180,17 @@ async def first_time_setup(
 @router.get("/setup-status")
 async def setup_status(db: AsyncSession = Depends(get_db)):
     """Check if initial setup is complete. The demo analyst does not count."""
-    count_r = await db.execute(
-        select(func.count()).select_from(User).where(User.username != "demo-analyst")
+    return {"setup_complete": await _setup_complete(db)}
+
+
+async def _setup_complete(db: AsyncSession) -> bool:
+    """Demo analyst does not complete setup. Any other user, including an admin named demo-analyst, does."""
+    result = await db.execute(
+        select(func.count())
+        .select_from(User)
+        .where(or_(User.username != "demo-analyst", User.role != "senior_analyst"))
     )
-    count = count_r.scalar() or 0
-    return {"setup_complete": count > 0}
+    return (result.scalar() or 0) > 0
 
 
 @router.get("/demo-status")

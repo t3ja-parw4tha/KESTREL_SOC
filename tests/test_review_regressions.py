@@ -41,6 +41,19 @@ def _alert(**kwargs) -> NormalizedAlert:
     return NormalizedAlert(**defaults)
 
 
+def test_purview_underscore_alert_type_maps_without_title_keyword():
+    alert = parse_event(
+        "Purview",
+        {
+            "Title": "Policy match",
+            "AlertType": "usb_exfiltration",
+            "Severity": "High",
+        },
+    )
+    techniques = {item.technique_id for item in map_alert_to_techniques(alert)}
+    assert "T1052" in techniques
+
+
 def test_purview_email_alert_does_not_match_ai_substring():
     alert = parse_event(
         "Purview",
@@ -62,6 +75,27 @@ def test_unrelated_data_alerts_do_not_correlate_on_generic_technique():
     result = correlate_alerts(current, [other])
     assert result.correlated_alert_ids == []
     assert result.incident_group_id is None
+
+
+def test_correlation_reuses_oldest_existing_incident_group():
+    now = datetime.now(timezone.utc)
+    older = _alert(
+        id="a1",
+        user_id="alice",
+        asset_id="LAPTOP-1",
+        timestamp=now - timedelta(minutes=4),
+        incident_group_id="group-older",
+    )
+    newer = _alert(
+        id="a2",
+        user_id="alice",
+        asset_id="LAPTOP-1",
+        timestamp=now - timedelta(minutes=1),
+        incident_group_id="group-newer",
+    )
+    current = _alert(id="a3", user_id="alice", asset_id="LAPTOP-1", timestamp=now)
+    result = correlate_alerts(current, [newer, older])
+    assert result.incident_group_id == "group-older"
 
 
 def test_correlation_reuses_existing_incident_group_across_minutes():

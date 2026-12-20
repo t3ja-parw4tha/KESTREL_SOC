@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.database import get_db
 from app.security.csrf import verify_csrf
 from app.security.rbac import require_permission
@@ -64,6 +65,8 @@ async def replay_demo(
     db: AsyncSession = Depends(get_db),
 ) -> DemoReplayResponse:
     """Replay synthetic multi-stage SOC scenarios through the live ingest pipeline."""
+    if not get_settings().demo_mode:
+        raise HTTPException(status_code=404, detail="Demo mode is disabled")
     try:
         result = await replay_scenarios(db, body.scenarios)
     except ValueError as exc:

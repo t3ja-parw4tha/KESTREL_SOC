@@ -100,7 +100,6 @@ async def _find_duplicate(db: AsyncSession, title: str, source: str) -> Alert | 
             Alert.created_at >= cutoff,
         )
         .order_by(Alert.created_at.desc())
-        .limit(100)
     )
     for row in result.scalars().all():
         if _dedup_title(row.title) == wanted:
@@ -233,8 +232,7 @@ async def _ingest_one(db: AsyncSession, source: str, raw_event: dict) -> str | N
             select(Alert).where(Alert.id.in_(decision_output.correlated_alert_ids))
         )
         for peer in related.scalars().all():
-            if not peer.incident_group_id:
-                peer.incident_group_id = decision_output.incident_group_id
+                    peer.incident_group_id = decision_output.incident_group_id
 
     await run_playbooks_for_alert(db, db_alert)
     apply_dlp_response(db_alert)

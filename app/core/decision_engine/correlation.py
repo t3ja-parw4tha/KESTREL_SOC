@@ -136,14 +136,15 @@ def correlate_alerts(
                 )
 
     if correlated:
-        existing_group = next(
-            (
-                other.incident_group_id
-                for other in recent_alerts
-                if other.id in correlated and other.incident_group_id
-            ),
-            None,
-        )
+        grouped_peers = [
+            other
+            for other in recent_alerts
+            if other.id in correlated and other.incident_group_id
+        ]
+        existing_group = None
+        if grouped_peers:
+            oldest = min(grouped_peers, key=lambda item: _ensure_aware(item.timestamp))
+            existing_group = oldest.incident_group_id
         if existing_group:
             incident_group_id = existing_group
         elif incident_group_id is None:

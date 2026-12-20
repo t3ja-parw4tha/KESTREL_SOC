@@ -177,7 +177,7 @@ def _map_purview_dlp(alert: "NormalizedAlert", add) -> None:
         or str(raw.get("AlertType") or raw.get("alert_type") or raw.get("Operation") or "")
     ).lower()
     title = (alert.title or "").lower()
-    blob = f"{alert_type} {title}"
+    blob = f"{alert_type} {title}".replace("_", " ").replace("-", " ")
     add("T1213")
     if _has_token(blob, ("usb", "removable", "physical")):
         add("T1052")
@@ -185,7 +185,7 @@ def _map_purview_dlp(alert: "NormalizedAlert", add) -> None:
     if _has_token(blob, ("email", "outbound", "exchange")):
         add("T1114")
         add("T1567")
-    if _has_token(blob, ("share", "saas", "cloud", "sharepoint", "onedrive")):
+    if _has_token(blob, ("share", "sharing", "saas", "cloud", "sharepoint", "onedrive")):
         add("T1530")
         add("T1567")
     if _has_token(blob, ("copilot", "prompt", "ai")):
@@ -195,7 +195,7 @@ def _map_purview_dlp(alert: "NormalizedAlert", add) -> None:
         add("T1530")
         add("T1074")
         add("T1567")
-    if not _has_token(blob, ("usb", "email", "share", "copilot", "prompt", "bulk", "insider")):
+    if not _has_token(blob, ("usb", "email", "share", "sharing", "copilot", "prompt", "bulk", "insider")):
         add("T1048")
         add("T1567")
 
