@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.ai.client import run_ai_triage
+from app.config import get_settings
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +18,17 @@ from app.security.rbac import require_permission
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 CACHE_TTL_HOURS = 24
+
+
+def _llm_configured() -> bool:
+    """Return True when the configured provider has an API key."""
+    settings = get_settings()
+    provider = settings.ai_provider
+    if provider == "anthropic":
+        return bool(settings.anthropic_api_key.get_secret_value())
+    if provider == "azure":
+        return bool(settings.azure_openai_api_key.get_secret_value())
+    return bool(settings.openai_api_key.get_secret_value())
 
 
 class SummarizeRequest(BaseModel):
@@ -78,7 +90,15 @@ async def summarize_alert(
     if updated_at is not None and updated_at.tzinfo is None:
         updated_at = updated_at.replace(tzinfo=timezone.utc)
     is_stub = bool(alert.ai_summary and alert.ai_summary.startswith("Summary for alert:"))
-    if alert.ai_summary and not is_stub and updated_at and updated_at >= cache_cutoff:
+    is_fallback = bool(alert.ai_summary and "rule-based triage engine" in alert.ai_summary)
+    retry_fallback = is_fallback and _llm_configured()
+    if (
+        alert.ai_summary
+        and not is_stub
+        and not retry_fallback
+        and updated_at
+        and updated_at >= cache_cutoff
+    ):
         return SummarizeResponse(
             alert_id=alert.id,
             ai_summary=alert.ai_summary,

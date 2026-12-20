@@ -122,6 +122,8 @@ const mitreTactics: Tactic[] = [
       { id: "T1005", name: "Data from Local System", detected: true, alertCount: 3, severity: "medium" },
       { id: "T1114", name: "Email Collection", detected: false, alertCount: 0 },
       { id: "T1074", name: "Data Staged", detected: true, alertCount: 2, severity: "low" },
+      { id: "T1213", name: "Data from Information Repositories", detected: false, alertCount: 0 },
+      { id: "T1530", name: "Data from Cloud Storage", detected: false, alertCount: 0 },
     ],
   },
   {
@@ -138,6 +140,7 @@ const mitreTactics: Tactic[] = [
     techniques: [
       { id: "T1048", name: "Exfil Over Alt Protocol", detected: true, alertCount: 5, severity: "critical" },
       { id: "T1041", name: "Exfil Over C2 Channel", detected: false, alertCount: 0 },
+      { id: "T1052", name: "Exfil Over Physical Medium", detected: false, alertCount: 0 },
       { id: "T1567", name: "Exfil Over Web Service", detected: false, alertCount: 0 },
     ],
   },

@@ -479,7 +479,13 @@ async def add_incident_note(
     ).scalars().all()
     if not alerts:
         raise HTTPException(status_code=404, detail="Incident not found")
-    workspace = await _get_workspace(db, incident_id)
+    await _get_workspace(db, incident_id)
+    locked = await db.execute(
+        select(IncidentWorkspace)
+        .where(IncidentWorkspace.incident_id == incident_id)
+        .with_for_update()
+    )
+    workspace = locked.scalar_one()
     notes = list(workspace.notes) if isinstance(workspace.notes, list) else []
     note = {
         "id": str(uuid.uuid4()),

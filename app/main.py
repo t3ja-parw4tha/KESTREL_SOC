@@ -134,8 +134,12 @@ def create_app() -> FastAPI:
         session_cookie="kestrel_sso_session",
         max_age=3600,
         same_site="lax",
-        # Secure cookies only in production so local HTTP demo/tests can keep CSRF sessions.
-        https_only=settings.environment.lower() == "production",
+        # Local HTTP demo and tests need the CSRF session cookie. Staging and
+        # production still mark it Secure when debug is disabled.
+        https_only=(
+            not settings.debug
+            and settings.environment.lower() not in {"development", "test", "local"}
+        ),
     )
 
     # Security middleware

@@ -153,8 +153,10 @@ async def first_time_setup(
     body: LoginRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Create first admin user. Only works if no users exist."""
-    count_r = await db.execute(select(func.count()).select_from(User))
+    """Create first admin user. Only works if no real users exist."""
+    count_r = await db.execute(
+        select(func.count()).select_from(User).where(User.username != "demo-analyst")
+    )
     count = count_r.scalar()
     if count and count > 0:
         raise HTTPException(
@@ -179,8 +181,10 @@ async def first_time_setup(
 
 @router.get("/setup-status")
 async def setup_status(db: AsyncSession = Depends(get_db)):
-    """Check if initial setup is complete."""
-    count_r = await db.execute(select(func.count()).select_from(User))
+    """Check if initial setup is complete. The demo analyst does not count."""
+    count_r = await db.execute(
+        select(func.count()).select_from(User).where(User.username != "demo-analyst")
+    )
     count = count_r.scalar() or 0
     return {"setup_complete": count > 0}
 
@@ -226,9 +230,13 @@ async def demo_session(
         )
         db.add(user)
         await db.flush()
+    elif not user.is_active:
+        raise HTTPException(status_code=403, detail="Demo analyst account is disabled")
 
-    access_token, _ = create_access_token(user.id, user.role)
-    refresh_token, refresh_jti = create_refresh_token(user.id, user.role)
+    # Demo sessions always use the fixed senior_analyst role.
+    demo_role = "senior_analyst"
+    access_token, _ = create_access_token(user.id, demo_role)
+    refresh_token, refresh_jti = create_refresh_token(user.id, demo_role)
     client_ip = request.client.host if request.client else None
     await create_session(
         db,
@@ -242,7 +250,7 @@ async def demo_session(
         action="auth.demo_session",
         actor=str(user.id),
         target=str(user.id),
-        details={"username": user.username, "role": user.role, "ip_address": client_ip},
+        details={"username": user.username, "role": demo_role, "ip_address": client_ip},
     )
     expires_in = getattr(settings, "access_token_expire_minutes", 15) * 60
     _set_refresh_cookie(response, refresh_token)
@@ -250,7 +258,7 @@ async def demo_session(
         "access_token": access_token,
         "token_type": "bearer",
         "expires_in": expires_in,
-        "user": {"id": str(user.id), "username": user.username, "role": user.role},
+        "user": {"id": str(user.id), "username": user.username, "role": demo_role},
         "demo_mode": True,
     }
 

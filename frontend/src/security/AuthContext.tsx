@@ -239,6 +239,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         // Re-fetch CSRF token on page reload so mutating requests remain protected
         fetchAndStoreCsrfToken(savedToken).catch(() => { /* non-critical */ })
+        setHydrated(true)
       } else {
         sessionStorage.removeItem('kestrel_token')
         sessionStorage.removeItem('kestrel_user')
@@ -250,8 +251,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionStorage.removeItem('kestrel_user')
       void startDemoSession().finally(() => setHydrated(true))
       return
-    } finally {
-      setHydrated(true)
     }
   }, [])
 

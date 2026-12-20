@@ -31,7 +31,7 @@ def brute_force_events() -> list[dict[str, Any]]:
         {
             "Severity": "High",
             "DisplayName": "Brute force: multiple failed logins against finance VPN",
-            "AlertType": "BruteForce",
+            "AlertType": "Auth",
             "Category": "Auth",
             "UserPrincipalName": user,
             "SourceIP": attacker,
@@ -41,7 +41,7 @@ def brute_force_events() -> list[dict[str, Any]]:
         {
             "Severity": "High",
             "DisplayName": "Brute force password spray against privileged accounts",
-            "AlertType": "BruteForce",
+            "AlertType": "Auth",
             "Category": "Auth",
             "UserPrincipalName": user,
             "SourceIP": attacker,
@@ -51,7 +51,7 @@ def brute_force_events() -> list[dict[str, Any]]:
         {
             "Severity": "Critical",
             "DisplayName": "Successful login after brute force from untrusted IP",
-            "AlertType": "success_after_failures",
+            "AlertType": "Auth",
             "Category": "Auth",
             "UserPrincipalName": user,
             "SourceIP": attacker,
@@ -117,7 +117,6 @@ async def ensure_demo_playbooks(db: AsyncSession) -> list[str]:
             await db.execute(select(Playbook).where(Playbook.name == template.name))
         ).scalar_one_or_none()
         if existing:
-            existing.is_active = True
             continue
         db.add(
             Playbook(

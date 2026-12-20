@@ -146,7 +146,6 @@ def map_alert_to_techniques(alert: "NormalizedAlert") -> list[MitreTechnique]:
     elif category == "Data":
         add("T1213")   # Data from Information Repositories
         add("T1530")   # Data from Cloud Storage Object
-        _map_purview_dlp(alert, add)
     elif category == "Persistence":
         add("T1053")   # Scheduled Task/Job
         add("T1136")   # Create Account
@@ -180,25 +179,32 @@ def _map_purview_dlp(alert: "NormalizedAlert", add) -> None:
     title = (alert.title or "").lower()
     blob = f"{alert_type} {title}"
     add("T1213")
-    if any(token in blob for token in ("usb", "removable", "physical")):
+    if _has_token(blob, ("usb", "removable", "physical")):
         add("T1052")
         add("T1074")
-    if any(token in blob for token in ("email", "outbound", "exchange")):
+    if _has_token(blob, ("email", "outbound", "exchange")):
         add("T1114")
         add("T1567")
-    if any(token in blob for token in ("share", "saas", "cloud", "sharepoint", "onedrive")):
+    if _has_token(blob, ("share", "saas", "cloud", "sharepoint", "onedrive")):
         add("T1530")
         add("T1567")
-    if any(token in blob for token in ("copilot", "prompt", "ai")):
+    if _has_token(blob, ("copilot", "prompt", "ai")):
         add("T1213")
         add("T1567")
-    if any(token in blob for token in ("bulk", "download", "insider")):
+    if _has_token(blob, ("bulk", "download", "insider")):
         add("T1530")
         add("T1074")
         add("T1567")
-    if not any(token in blob for token in ("usb", "email", "share", "copilot", "bulk", "insider")):
+    if not _has_token(blob, ("usb", "email", "share", "copilot", "prompt", "bulk", "insider")):
         add("T1048")
         add("T1567")
+
+
+def _has_token(blob: str, tokens: tuple[str, ...]) -> bool:
+    """Match whole tokens so short markers such as 'ai' do not hit substrings."""
+    import re
+
+    return any(re.search(rf"\b{re.escape(token)}\b", blob) for token in tokens)
 
 
 def get_mitre_techniques_for_alert(

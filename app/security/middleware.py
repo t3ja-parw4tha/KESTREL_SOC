@@ -24,6 +24,9 @@ from app.security.sanitization import sanitize_for_log
 
 logger = logging.getLogger(__name__)
 
+# Retain audit tasks so the event loop cannot drop them before commit.
+_AUDIT_TASKS: set[asyncio.Task] = set()
+
 # --- Constants ---
 MAX_BODY_BYTES = 10 * 1024 * 1024  # 10MB
 MAX_URL_LENGTH = 2048
@@ -334,7 +337,9 @@ class AuditLoggingMiddleware(BaseHTTPMiddleware):
                     logger.warning("Audit log write failed: %s", e)
 
         # Do not block the response on SQLite audit writes; the log is still persisted.
-        asyncio.create_task(_write_request_audit())
+        audit_task = asyncio.create_task(_write_request_audit())
+        _AUDIT_TASKS.add(audit_task)
+        audit_task.add_done_callback(_AUDIT_TASKS.discard)
 
         return response
 

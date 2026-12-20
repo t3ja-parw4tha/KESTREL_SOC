@@ -115,11 +115,18 @@ def correlate_alerts(
                     f"{current.user_id}|{now.isoformat()[:16]}"
                 )
 
-        # Rule 4: same MITRE technique within 30 minutes (campaign detection)
+        # Rule 4: same MITRE technique within 30 minutes, plus a shared
+        # user, asset, or source IP. Generic collection techniques alone
+        # are too broad to join unrelated alerts into one campaign.
         curr_mitre = _get_mitre_ids(current)
         other_mitre = _get_mitre_ids(other)
         overlap = curr_mitre & other_mitre
-        if overlap and abs((now - other_ts).total_seconds()) <= 30 * 60:
+        shared_context = bool(
+            (current.user_id and current.user_id == other.user_id)
+            or (current.asset_id and current.asset_id == other.asset_id)
+            or (current.source_ip and current.source_ip == other.source_ip)
+        )
+        if overlap and shared_context and abs((now - other_ts).total_seconds()) <= 30 * 60:
             if other.id not in correlated:
                 correlated.append(other.id)
             if rule_triggered is None:
@@ -128,10 +135,21 @@ def correlate_alerts(
                     f"{sorted(overlap)[0]}|{now.isoformat()[:16]}"
                 )
 
-    if correlated and incident_group_id is None:
-        incident_group_id = _make_incident_group_id(
-            f"{current.id}|{','.join(sorted(correlated)[:5])}|{now.isoformat()[:16]}"
+    if correlated:
+        existing_group = next(
+            (
+                other.incident_group_id
+                for other in recent_alerts
+                if other.id in correlated and other.incident_group_id
+            ),
+            None,
         )
+        if existing_group:
+            incident_group_id = existing_group
+        elif incident_group_id is None:
+            incident_group_id = _make_incident_group_id(
+                f"{current.id}|{','.join(sorted(correlated)[:5])}|{now.isoformat()[:16]}"
+            )
 
     return CorrelationResult(
         correlated_alert_ids=sorted(set(correlated)),
