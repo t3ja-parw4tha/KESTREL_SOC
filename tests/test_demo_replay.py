@@ -76,6 +76,10 @@ async def test_demo_session_issues_jwt_when_enabled():
             assert alerts.status_code == 200
             unauth = await client.get("/api/v1/alerts")
             assert unauth.status_code == 401
+            os.environ["DEMO_MODE"] = "false"
+            get_settings.cache_clear()
+            refreshed = await client.post("/api/v1/auth/refresh")
+            assert refreshed.status_code == 401
     finally:
         os.environ["DEMO_MODE"] = "false"
         get_settings.cache_clear()

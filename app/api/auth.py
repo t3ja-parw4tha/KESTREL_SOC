@@ -412,6 +412,15 @@ async def refresh(
         raise HTTPException(status_code=401, detail="Token revoked")
     user_id = int(payload["sub"])
     role = payload.get("role", "analyst")
+    user = await db.get(User, user_id)
+    if user is None or not user.is_active:
+        _clear_refresh_cookie(response)
+        raise HTTPException(status_code=401, detail="Invalid refresh token")
+    if user.username == "demo-analyst":
+        if not get_settings().demo_mode:
+            _clear_refresh_cookie(response)
+            raise HTTPException(status_code=401, detail="Demo mode is disabled")
+        role = "senior_analyst"
     # Revoke old refresh (rotation) and delete its session row
     await blocklist_add(db, jti, datetime.fromtimestamp(payload["exp"], tz=timezone.utc))
     await db.execute(delete(Session).where(Session.refresh_jti == jti))
@@ -433,7 +442,6 @@ async def refresh(
         target=str(user_id),
         details={"user_id": user_id, "role": role, "ip_address": client_ip},
     )
-    from app.config import get_settings
     settings = get_settings()
     expires_in = getattr(settings, "access_token_expire_minutes", 15) * 60
     _set_refresh_cookie(response, refresh_token)
