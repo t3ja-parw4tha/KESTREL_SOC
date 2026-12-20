@@ -510,7 +510,7 @@ async def mitre_source_quality(
             {"alerts": 0, "techniques": set(), "tactics": set()},
         )
         stat["alerts"] += 1
-        items = []
+        items: list = []
         if isinstance(mt, list):
             items = mt
         elif isinstance(mt, dict):

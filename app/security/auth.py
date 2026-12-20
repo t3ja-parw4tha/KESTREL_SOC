@@ -56,7 +56,7 @@ def ensure_jwt_keys() -> None:
 
         private_key = rsa.generate_private_key(
             public_exponent=65537,
-            key_size=2048,
+            key_size=3072,
         )
         PRIVATE_KEY_PATH.write_bytes(
             private_key.private_bytes(

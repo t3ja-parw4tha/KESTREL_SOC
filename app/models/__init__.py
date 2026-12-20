@@ -11,6 +11,8 @@ from app.models.evidence import EvidenceAttachment
 from app.models.evidence_custody import EvidenceCustodyEvent
 from app.models.evidence_legal_hold import EvidenceLegalHold
 from app.models.incident import Incident
+from app.models.incident_workspace import IncidentWorkspace
+from app.models.case_note import CaseNote
 from app.models.rate_limit import RateLimitBucket, RateLimitViolation
 from app.models.session import Session
 from app.models.sso_provider import SSOProvider
@@ -50,6 +52,8 @@ __all__ = [
     "EvidenceLegalHold",
     "FailedLogin",
     "Incident",
+    "IncidentWorkspace",
+    "CaseNote",
     "RateLimitBucket",
     "RateLimitViolation",
     "Session",

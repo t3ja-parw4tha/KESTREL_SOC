@@ -18,7 +18,7 @@ import {
   uploadIncidentEvidenceFile,
 } from '@/api/evidence'
 import type { IncidentDetail as IncidentDetailData } from '@/api/incidents'
-import { get, put } from '@/api/client'
+import { get, put, post } from '@/api/client'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface MitreTech { id: string; name: string; phase: string }
@@ -161,6 +161,7 @@ export function IncidentDetail() {
   const [evidenceBusy, setEvidenceBusy] = useState(false)
   const [handoverBusy, setHandoverBusy] = useState(false)
   const [handoverText, setHandoverText] = useState('')
+  const [noteText, setNoteText] = useState('')
   const queryClient = useQueryClient()
   const isViewer = user?.role === 'viewer'
 
@@ -376,9 +377,82 @@ export function IncidentDetail() {
               >
                 {handoverBusy ? 'Generating…' : 'Generate Shift Handover'}
               </button>
+              {(['in_progress', 'contained', 'resolved', 'closed'] as const).map((next) => (
+                <button
+                  key={next}
+                  type="button"
+                  onClick={() => {
+                    void incidentsApi.update(incident.id, { status: next }).then(() => {
+                      void queryClient.invalidateQueries({ queryKey: ['incident', id] })
+                      toast.success(`Incident marked ${next.replace('_', ' ')}`)
+                    }).catch(() => toast.error('Failed to update incident'))
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg border border-border text-[10px] uppercase text-muted-foreground hover:text-foreground"
+                >
+                  {next.replace('_', ' ')}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  const token = sessionStorage.getItem('kestrel_token')
+                  void fetch(`/api/v1/incidents/${incident.id}/export?format=markdown`, {
+                    headers: token ? { Authorization: `Bearer ${token}` } : {},
+                  }).then(async (res) => {
+                    if (!res.ok) throw new Error('export failed')
+                    const blob = await res.blob()
+                    const url = URL.createObjectURL(blob)
+                    const a = document.createElement('a')
+                    a.href = url
+                    a.download = `incident-${incident.id}.md`
+                    a.click()
+                    URL.revokeObjectURL(url)
+                  }).catch(() => toast.error('Failed to export incident report'))
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground"
+              >
+                <Download className="h-3.5 w-3.5" /> Export Report
+              </button>
             </div>
           )}
         </div>
+      </div>
+
+      <div className="glass-card p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-foreground">Analyst notes</h3>
+        {(apiData?.notes ?? []).length === 0 && (
+          <p className="text-xs text-muted-foreground">No notes recorded yet.</p>
+        )}
+        {(apiData?.notes ?? []).map((n) => (
+          <div key={n.id} className="rounded-lg border border-border/40 bg-muted/20 p-2">
+            <p className="text-[10px] text-muted-foreground">{n.author} · {n.created_at}</p>
+            <p className="text-xs text-foreground mt-1">{n.body}</p>
+          </div>
+        ))}
+        {!isViewer && (
+          <div className="flex gap-2">
+            <input
+              value={noteText}
+              onChange={(e) => setNoteText(e.target.value)}
+              placeholder="Add an analyst note"
+              className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-sm"
+            />
+            <button
+              type="button"
+              disabled={!noteText.trim()}
+              onClick={() => {
+                void post(`/incidents/${incident.id}/notes`, { body: noteText.trim() }).then(() => {
+                  setNoteText('')
+                  void queryClient.invalidateQueries({ queryKey: ['incident', id] })
+                  toast.success('Note added')
+                }).catch(() => toast.error('Failed to add note'))
+              }}
+              className="px-3 py-2 rounded-lg border border-blue-500/30 text-blue-300 text-xs disabled:opacity-40"
+            >
+              Add note
+            </button>
+          </div>
+        )}
       </div>
 
       {handoverText && (

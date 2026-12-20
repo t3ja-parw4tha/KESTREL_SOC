@@ -31,10 +31,17 @@ async def run_ai_triage(alert_dict: dict) -> dict:
     try:
         raw = await run_ai_completion(system=system, prompt=prompt)
 
-        return _parse_triage_response(raw) if raw else {}
+        parsed = _parse_triage_response(raw) if raw else {}
+        if parsed:
+            return parsed
+        from app.ai.fallback import build_rule_based_triage
+
+        return build_rule_based_triage(alert_dict)
     except Exception as e:
         logger.warning("AI triage failed (%s): %s", provider, e)
-        return {}
+        from app.ai.fallback import build_rule_based_triage
+
+        return build_rule_based_triage(alert_dict)
 
 
 async def run_ai_completion(system: str, prompt: str) -> str:

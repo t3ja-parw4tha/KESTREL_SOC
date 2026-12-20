@@ -39,6 +39,8 @@ data/keys/
 
 # Database
 *.db
+*.db-wal
+*.db-shm
 pytest_soc_platform.db
 *.sqlite
 *.sqlite3

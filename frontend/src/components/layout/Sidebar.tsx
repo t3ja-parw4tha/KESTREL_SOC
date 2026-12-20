@@ -26,6 +26,7 @@ const nav = [
   { to: '/app',            label: 'Dashboard',      icon: LayoutDashboard, end: true,  badgeKey: undefined },
   { to: '/app/alerts',     label: 'Alerts',         icon: AlertTriangle,   end: false, badgeKey: 'alerts'     as const },
   { to: '/app/incidents',  label: 'Incidents',      icon: Flame,           end: false, badgeKey: 'incidents'  as const },
+  { to: '/app/cases',      label: 'Cases',          icon: FileText,        end: false, badgeKey: undefined },
   { to: '/app/assets',     label: 'Assets',         icon: HardDrive,       end: false, badgeKey: undefined },
   { to: '/app/mitre',      label: 'MITRE Coverage', icon: Target,          end: false, badgeKey: undefined },
   { to: '/app/hunting',    label: 'Threat Hunting', icon: Search,          end: false, badgeKey: undefined },

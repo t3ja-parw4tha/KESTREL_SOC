@@ -12,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import alerts, audit, auth, dashboard, decisions, health, ai, ai_assistant, incidents, ingest, mitre, pages, reports, security_dashboard, sources, sso, playbooks, settings as settings_router, suppression, assets, evidence, watchlist, detection_rules, compliance, threat_attribution, custom_dashboards, scheduled_reports, cases, hunting, resilience
+from app.api import alerts, audit, auth, dashboard, decisions, health, ai, ai_assistant, incidents, ingest, mitre, pages, reports, security_dashboard, sources, sso, playbooks, settings as settings_router, suppression, assets, evidence, watchlist, detection_rules, compliance, threat_attribution, custom_dashboards, scheduled_reports, cases, hunting, resilience, demo
 from app.api.health import set_start_time
 from app.config import get_settings
 from app.database import Base, engine
@@ -134,7 +134,12 @@ def create_app() -> FastAPI:
         session_cookie="kestrel_sso_session",
         max_age=3600,
         same_site="lax",
-        https_only=not settings.debug,
+        # Local HTTP demo and tests need the CSRF session cookie. Staging and
+        # production still mark it Secure when debug is disabled.
+        https_only=(
+            not settings.debug
+            and settings.environment.lower() not in {"development", "test", "local"}
+        ),
     )
 
     # Security middleware
@@ -186,6 +191,7 @@ def create_app() -> FastAPI:
     app.include_router(alerts.router, prefix="/api/v1")
     app.include_router(dashboard.router, prefix="/api/v1")
     app.include_router(ingest.router, prefix="/api/v1")
+    app.include_router(demo.router, prefix="/api/v1")
     app.include_router(decisions.router, prefix="/api/v1")
     app.include_router(assets.router, prefix="/api/v1")
     app.include_router(sso.router, prefix="/api/v1")

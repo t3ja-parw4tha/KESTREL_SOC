@@ -176,11 +176,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
+    const startDemoSession = async () => {
+      try {
+        const statusRes = await fetch('/api/v1/auth/demo-status')
+        if (!statusRes.ok) return false
+        const status = (await statusRes.json()) as { demo_mode?: boolean }
+        if (!status.demo_mode) return false
+        const sessionRes = await fetch('/api/v1/auth/demo-session', { method: 'POST' })
+        if (!sessionRes.ok) return false
+        const data = (await sessionRes.json()) as {
+          access_token?: string
+          user?: User
+        }
+        if (!data.access_token) return false
+        const user = data.user ?? parseUserFromToken(data.access_token)
+        if (!user) return false
+        setClientToken(data.access_token)
+        sessionStorage.setItem('kestrel_token', data.access_token)
+        sessionStorage.setItem('kestrel_user', JSON.stringify(user))
+        lastActivityRef.current = Date.now()
+        setState({
+          token: data.access_token,
+          user,
+          isAuthenticated: true,
+          sessionWarning: false,
+          sessionWarningAcknowledged: false,
+        })
+        fetchAndStoreCsrfToken(data.access_token).catch(() => { /* non-critical */ })
+        return true
+      } catch {
+        return false
+      }
+    }
+
     // 2. Otherwise fallback to standard session storage
     const savedToken = sessionStorage.getItem('kestrel_token')
     const savedUser = sessionStorage.getItem('kestrel_user')
     if (!savedToken || !savedUser) {
-      setHydrated(true)
+      void startDemoSession().finally(() => setHydrated(true))
       return
     }
     try {
@@ -189,7 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!payloadPart) {
         sessionStorage.removeItem('kestrel_token')
         sessionStorage.removeItem('kestrel_user')
-        setHydrated(true)
+        void startDemoSession().finally(() => setHydrated(true))
         return
       }
       const payload = JSON.parse(atob(payloadPart)) as { exp?: number }
@@ -206,15 +239,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         // Re-fetch CSRF token on page reload so mutating requests remain protected
         fetchAndStoreCsrfToken(savedToken).catch(() => { /* non-critical */ })
+        setHydrated(true)
       } else {
         sessionStorage.removeItem('kestrel_token')
         sessionStorage.removeItem('kestrel_user')
+        void startDemoSession().finally(() => setHydrated(true))
+        return
       }
     } catch {
       sessionStorage.removeItem('kestrel_token')
       sessionStorage.removeItem('kestrel_user')
-    } finally {
-      setHydrated(true)
+      void startDemoSession().finally(() => setHydrated(true))
+      return
     }
   }, [])
 

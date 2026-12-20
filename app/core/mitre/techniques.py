@@ -287,6 +287,38 @@ TECHNIQUES: dict[str, TechniqueEntry] = {
         "platforms": ["Windows", "Linux", "macOS", "Network"],
         "data_sources": ["Network traffic", "Packet capture", "Firewall logs"],
     },
+    "T1052": {
+        "name": "Exfiltration Over Physical Medium",
+        "tactic": "Exfiltration",
+        "description": "Adversaries may exfiltrate data over a physical medium such as a removable USB drive.",
+        "subtechniques": ["T1052.001"],
+        "platforms": ["Windows", "Linux", "macOS"],
+        "data_sources": ["File access logs", "USB device logs", "Endpoint DLP"],
+    },
+    "T1567": {
+        "name": "Exfiltration Over Web Service",
+        "tactic": "Exfiltration",
+        "description": "Adversaries may exfiltrate data to a web service, including cloud storage and collaboration platforms.",
+        "subtechniques": ["T1567.001", "T1567.002"],
+        "platforms": ["Windows", "Linux", "macOS", "Office 365", "SaaS"],
+        "data_sources": ["Cloud storage logs", "Email gateway logs", "DLP alerts"],
+    },
+    "T1114": {
+        "name": "Email Collection",
+        "tactic": "Collection",
+        "description": "Adversaries may collect email from local or remote mail stores.",
+        "subtechniques": ["T1114.001", "T1114.002", "T1114.003"],
+        "platforms": ["Windows", "macOS", "Office 365", "Google Workspace"],
+        "data_sources": ["Email gateway logs", "Mail server logs", "DLP alerts"],
+    },
+    "T1074": {
+        "name": "Data Staged",
+        "tactic": "Collection",
+        "description": "Adversaries may stage collected data prior to exfiltration.",
+        "subtechniques": ["T1074.001", "T1074.002"],
+        "platforms": ["Windows", "Linux", "macOS", "IaaS"],
+        "data_sources": ["File creation logs", "Cloud storage logs"],
+    },
     # Command and Control
     "T1071": {
         "name": "Application Layer Protocol",

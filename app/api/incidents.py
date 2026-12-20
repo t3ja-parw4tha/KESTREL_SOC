@@ -4,13 +4,14 @@ import uuid
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import Alert, AlertDecision
+from app.models import Alert, AlertDecision, IncidentWorkspace
 from app.security.csrf import verify_csrf
 from app.security.rbac import require_permission
 
@@ -68,11 +69,24 @@ class IncidentDetailResponse(BaseModel):
     mitre_techniques: list[dict]
     attack_timeline: list[dict]
     recommended_actions: list[str]
+    notes: list[dict] = []
 
 
 class IncidentListResponse(BaseModel):
     items: list[IncidentListItem]
     total: int
+
+
+_INCIDENT_STATUSES = {"open", "in_progress", "contained", "resolved", "closed"}
+
+
+async def _get_workspace(db: AsyncSession, incident_id: str) -> IncidentWorkspace:
+    row = await db.get(IncidentWorkspace, incident_id)
+    if row is None:
+        row = IncidentWorkspace(incident_id=incident_id, status="open", notes=[])
+        db.add(row)
+        await db.flush()
+    return row
 
 
 def _severity_str(sev) -> str:
@@ -113,7 +127,7 @@ def _pick_title_description(alerts: list) -> tuple[str, str]:
         ),
     )
     title = best.title or f"Incident from alert {best.id}"
-    desc = best.description or f"Security incident containing {len(alerts)} correlated alert(s)."
+    desc = getattr(best, "description", None) or f"Security incident containing {len(alerts)} correlated alert(s)."
     return title, desc
 
 
@@ -159,14 +173,15 @@ async def list_incidents(
         sev = _severity_str(row.max_sev)
         title, desc = _pick_title_description(alerts_in)
         tactics = _extract_tactics(alerts_in)
+        workspace = await db.get(IncidentWorkspace, gid)
         items.append(
             IncidentListItem(
                 incident_id=gid,
                 title=title,
                 description=desc,
                 severity=sev,
-                status="open",
-                assigned_to=None,
+                status=(workspace.status if workspace else "open"),
+                assigned_to=(workspace.assigned_to if workspace else None),
                 alert_count=row.cnt,
                 max_risk_score=row.max_score,
                 highest_severity=sev,
@@ -329,13 +344,18 @@ async def get_incident(
         for a in alerts
     ]
 
+    workspace = await db.get(IncidentWorkspace, incident_id)
+    notes = []
+    if workspace and isinstance(workspace.notes, list):
+        notes = workspace.notes
+
     return IncidentDetailResponse(
         incident_id=incident_id,
         title=title,
         description=desc,
         severity=severity,
-        status="open",
-        assigned_to=None,
+        status=(workspace.status if workspace else "open"),
+        assigned_to=(workspace.assigned_to if workspace else None),
         alert_count=len(alerts),
         created_at=created_at,
         updated_at=updated_at,
@@ -344,6 +364,7 @@ async def get_incident(
         mitre_techniques=mitre_list,
         attack_timeline=timeline,
         recommended_actions=recommended,
+        notes=notes,
     )
 
 
@@ -401,3 +422,125 @@ async def save_incident_actions(
     await db.flush()
     await db.commit()
     return body.actions
+
+
+class IncidentUpdateRequest(BaseModel):
+    status: str | None = Field(default=None, max_length=32)
+    assigned_to: str | None = Field(default=None, max_length=256)
+
+
+class IncidentNoteCreate(BaseModel):
+    body: str = Field(..., min_length=1, max_length=4000)
+
+
+@router.patch("/{incident_id}")
+async def update_incident(
+    incident_id: str,
+    body: IncidentUpdateRequest,
+    user: Annotated[dict, Depends(require_permission("incidents:write"))],
+    _csrf: Annotated[None, Depends(verify_csrf)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Update incident status or assignee."""
+    alerts = (
+        await db.execute(select(Alert).where(Alert.incident_group_id == incident_id))
+    ).scalars().all()
+    if not alerts:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    workspace = await _get_workspace(db, incident_id)
+    if body.status is not None:
+        status_value = body.status.strip().lower()
+        if status_value not in _INCIDENT_STATUSES:
+            raise HTTPException(status_code=400, detail="Invalid incident status")
+        workspace.status = status_value
+    if body.assigned_to is not None:
+        workspace.assigned_to = body.assigned_to.strip() or None
+    workspace.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    return {
+        "incident_id": incident_id,
+        "status": workspace.status,
+        "assigned_to": workspace.assigned_to,
+        "updated_by": user.get("sub"),
+    }
+
+
+@router.post("/{incident_id}/notes")
+async def add_incident_note(
+    incident_id: str,
+    body: IncidentNoteCreate,
+    user: Annotated[dict, Depends(require_permission("incidents:write"))],
+    _csrf: Annotated[None, Depends(verify_csrf)],
+    db: AsyncSession = Depends(get_db),
+):
+    """Append an analyst note to the incident."""
+    alerts = (
+        await db.execute(select(Alert).where(Alert.incident_group_id == incident_id))
+    ).scalars().all()
+    if not alerts:
+        raise HTTPException(status_code=404, detail="Incident not found")
+    await _get_workspace(db, incident_id)
+    locked = await db.execute(
+        select(IncidentWorkspace)
+        .where(IncidentWorkspace.incident_id == incident_id)
+        .with_for_update()
+    )
+    workspace = locked.scalar_one()
+    notes = list(workspace.notes) if isinstance(workspace.notes, list) else []
+    note = {
+        "id": str(uuid.uuid4()),
+        "author": str(user.get("username") or user.get("sub") or "analyst"),
+        "body": body.body.strip(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    notes.append(note)
+    workspace.notes = notes
+    workspace.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    return note
+
+
+@router.get("/{incident_id}/export")
+async def export_incident(
+    incident_id: str,
+    _user: Annotated[dict, Depends(require_permission("incidents:read"))],
+    db: AsyncSession = Depends(get_db),
+    format: str = Query("json", pattern="^(json|markdown)$"),
+):
+    """Export an incident report as JSON or Markdown."""
+    detail = await get_incident(incident_id, _user, db)
+    payload = detail.model_dump()
+    if format == "json":
+        return payload
+    lines = [
+        f"# Incident Report: {payload['title']}",
+        "",
+        f"- Incident ID: `{payload['incident_id']}`",
+        f"- Severity: {payload['severity']}",
+        f"- Status: {payload['status']}",
+        f"- Assigned to: {payload.get('assigned_to') or 'Unassigned'}",
+        f"- Alerts: {payload['alert_count']}",
+        "",
+        "## Summary",
+        payload.get("description") or "No description.",
+        "",
+        "## MITRE ATT&CK",
+    ]
+    for tech in payload.get("mitre_techniques") or []:
+        lines.append(
+            f"- {tech.get('technique_id')} {tech.get('technique_name') or ''} ({tech.get('tactic') or ''})"
+        )
+    lines.extend(["", "## Timeline"])
+    for event in payload.get("attack_timeline") or []:
+        lines.append(f"- {event.get('time') or event.get('timestamp')}: {event.get('event')}")
+    lines.extend(["", "## Recommended actions"])
+    for action in payload.get("recommended_actions") or []:
+        lines.append(f"- {action}")
+    lines.extend(["", "## Analyst notes"])
+    notes = payload.get("notes") or []
+    if not notes:
+        lines.append("- No notes recorded.")
+    for note in notes:
+        lines.append(f"- {note.get('created_at')}: {note.get('author')}: {note.get('body')}")
+    markdown = "\n".join(lines) + "\n"
+    return PlainTextResponse(markdown, media_type="text/markdown")

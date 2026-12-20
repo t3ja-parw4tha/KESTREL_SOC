@@ -7,6 +7,7 @@ from app.core.parsers.base import BaseParser, ParsedEvent
 from app.core.parsers.defender import DefenderParser
 from app.core.parsers.generic import GenericParser
 from app.core.parsers.guardduty import GuardDutyParser
+from app.core.parsers.purview import PurviewParser
 from app.core.parsers.sentinel import SentinelParser
 from app.core.parsers.suricata import SuricataParser
 from app.core.parsers.windows_event import WindowsEventParser
@@ -25,6 +26,8 @@ def get_parser(source: str) -> BaseParser:
         return GuardDutyParser()
     if normalized == "WindowsEventLog":
         return WindowsEventParser()
+    if normalized == "Purview":
+        return PurviewParser()
     return GenericParser()
 
 
@@ -63,7 +66,9 @@ def parse_event(source: str, event: dict) -> NormalizedAlert:
     parser = get_parser(source)
     parsed = parser.parse(event)
     alert_id = str(event.get("id") or uuid4())
-    alert_type = str(event.get("alert_type") or event.get("type") or "").strip()
+    alert_type = str(
+        event.get("alert_type") or event.get("AlertType") or event.get("type") or ""
+    ).strip()
     return to_normalized_alert(parsed, source, alert_id, alert_type)
 
 
@@ -75,6 +80,7 @@ __all__ = [
     "SentinelParser",
     "SuricataParser",
     "WindowsEventParser",
+    "PurviewParser",
     "get_parser",
     "to_normalized_alert",
     "parse_event",

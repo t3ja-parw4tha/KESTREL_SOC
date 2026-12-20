@@ -12,7 +12,8 @@ import { LiveIndicator } from '@/components/dashboard/LiveIndicator'
 import { StatsSkeleton, ChartSkeleton, DonutSkeleton, TableSkeleton } from '@/components/ui/LoadingSkeleton'
 import { ErrorBanner } from '@/components/ui/ErrorBanner'
 import type { TrendPeriod } from '@/api/dashboard'
-import { AlertTriangle, Flame, RefreshCw, Clock, Timer, LayoutDashboard, Plus, Trash2, Star, WifiOff, CheckCircle2 } from 'lucide-react'
+import { AlertTriangle, Flame, RefreshCw, Clock, Timer, LayoutDashboard, Plus, Trash2, Star, WifiOff, CheckCircle2, Play } from 'lucide-react'
+import { toast } from 'sonner'
 import { cn } from '@/utils/cn'
 import { ROUTES } from '@/utils/routes'
 
@@ -144,6 +145,19 @@ function CustomDashboardPanel() {
 export function Dashboard() {
   const { status: wsStatus, reconnect } = useRealtimeAlerts()
   const [trendPeriod, setTrendPeriod] = useState<TrendPeriod>('day')
+  const queryClient = useQueryClient()
+  const replayMut = useMutation({
+    mutationFn: () => post<{ ingested: number; scenarios: string[] }>('/demo/replay', { scenarios: [
+      'brute_force_credential_compromise',
+      'purview_dlp_exfiltration',
+      'endpoint_malware_lateral_movement',
+    ] }),
+    onSuccess: (data) => {
+      toast.success(`Live demo replayed ${data.ingested} alerts across ${data.scenarios.length} scenarios`)
+      void queryClient.invalidateQueries()
+    },
+    onError: () => toast.error('Live demo replay failed'),
+  })
 
   const {
     data: apiStats,
@@ -254,6 +268,16 @@ export function Dashboard() {
           <span className="text-[10px] text-muted-foreground hidden sm:block">
             Trends {TREND_LABEL[trendPeriod]}
           </span>
+
+          <button
+            type="button"
+            onClick={() => replayMut.mutate()}
+            disabled={replayMut.isPending}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-300 hover:bg-blue-500/20 transition-colors disabled:opacity-40"
+          >
+            <Play className={cn('h-3.5 w-3.5', replayMut.isPending && 'animate-pulse')} />
+            {replayMut.isPending ? 'Replaying…' : 'Live Demo / Attack Replay'}
+          </button>
 
           {/* Refresh */}
           <button

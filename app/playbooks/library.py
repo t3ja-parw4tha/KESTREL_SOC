@@ -56,6 +56,24 @@ PLAYBOOK_LIBRARY: tuple[PlaybookTemplate, ...] = (
         ],
     ),
     PlaybookTemplate(
+        key="dlp_enforcement",
+        name="Purview DLP Enforcement - Contain and Notify",
+        description=(
+            "Triage Microsoft Purview DLP and Insider Risk alerts: assess Audit-to-Block "
+            "impact, queue share revocation, and route the case to the DLP response queue."
+        ),
+        trigger_type="alert_created",
+        conditions=[
+            {"field": "source", "operator": "equals", "value": "Purview"},
+            {"field": "category", "operator": "equals", "value": "Data"},
+        ],
+        actions=[
+            {"type": "add_tag", "value": "DLP_ENFORCEMENT"},
+            {"type": "set_status", "value": "in_progress"},
+            {"type": "assign_to", "value": "dlp-ir-queue"},
+        ],
+    ),
+    PlaybookTemplate(
         key="bruteforce_triage",
         name="Brute-Force Triage - Identity Attack Pattern",
         description=(
@@ -64,7 +82,7 @@ PLAYBOOK_LIBRARY: tuple[PlaybookTemplate, ...] = (
         ),
         trigger_type="alert_created",
         conditions=[
-            {"field": "category", "operator": "contains", "value": "identity"},
+            {"field": "category", "operator": "contains", "value": "auth"},
             {"field": "title", "operator": "contains", "value": "brute"},
         ],
         actions=[

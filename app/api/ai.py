@@ -6,6 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.ai.client import run_ai_triage
+from app.config import get_settings
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +18,17 @@ from app.security.rbac import require_permission
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 CACHE_TTL_HOURS = 24
+
+
+def _llm_configured() -> bool:
+    """Return True when the configured provider has an API key."""
+    settings = get_settings()
+    provider = settings.ai_provider
+    if provider == "anthropic":
+        return bool(settings.anthropic_api_key.get_secret_value())
+    if provider == "azure":
+        return bool(settings.azure_openai_api_key.get_secret_value())
+    return bool(settings.openai_api_key.get_secret_value())
 
 
 class SummarizeRequest(BaseModel):
@@ -47,12 +59,14 @@ def _stub_ai_summary(alert: Alert) -> tuple[str, dict, dict, dict, dict, dict]:
     return summary, key_facts, affected, evidence, remediation, next_steps
 
 
-@router.post("/analyze")
+@router.post("/analyze", response_model=SummarizeResponse)
 async def analyze_alert(
-    _user: Annotated[dict, Depends(require_permission("ai:generate"))],
-):
-    """Request AI analysis (stub)."""
-    return {"status": "ok"}
+    body: SummarizeRequest,
+    user: Annotated[dict, Depends(require_permission("ai:generate"))],
+    db: AsyncSession = Depends(get_db),
+) -> SummarizeResponse:
+    """Run AI or rule-based triage for an alert. Alias of /summarize."""
+    return await summarize_alert(body, user, db)
 
 
 @router.post("/summarize", response_model=SummarizeResponse)
@@ -76,7 +90,15 @@ async def summarize_alert(
     if updated_at is not None and updated_at.tzinfo is None:
         updated_at = updated_at.replace(tzinfo=timezone.utc)
     is_stub = bool(alert.ai_summary and alert.ai_summary.startswith("Summary for alert:"))
-    if alert.ai_summary and not is_stub and updated_at and updated_at >= cache_cutoff:
+    is_fallback = bool(alert.ai_summary and "rule-based triage engine" in alert.ai_summary)
+    retry_fallback = is_fallback and _llm_configured()
+    if (
+        alert.ai_summary
+        and not is_stub
+        and not retry_fallback
+        and updated_at
+        and updated_at >= cache_cutoff
+    ):
         return SummarizeResponse(
             alert_id=alert.id,
             ai_summary=alert.ai_summary,
@@ -102,38 +124,26 @@ async def summarize_alert(
         "risk_score": alert.risk_score,
     }
     result = await run_ai_triage(alert_dict)
-    if result:
-        alert.ai_summary = result.get("summary", "")
-        alert.ai_key_facts = result.get("key_facts") or {}
-        alert.ai_affected = result.get("affected") or {}
-        alert.ai_evidence = result.get("evidence") or {}
-        alert.ai_remediation = result.get("remediation") or {}
-        alert.ai_next_steps = result.get("next_steps") or {}
-        alert.updated_at = datetime.now(timezone.utc)
-        await db.flush()
-        await db.commit()
-        return SummarizeResponse(
-            alert_id=alert.id,
-            ai_summary=alert.ai_summary,
-            ai_key_facts=alert.ai_key_facts,
-            ai_affected=alert.ai_affected,
-            ai_evidence=alert.ai_evidence,
-            ai_remediation=alert.ai_remediation,
-            ai_next_steps=alert.ai_next_steps,
-            cached=False,
-        )
-    else:
-        # No AI key configured — return stub in response
-        # but do NOT write to database so user can retry
-        # once they add an API key in Settings
-        stub = _stub_ai_summary(alert)
-        return SummarizeResponse(
-            alert_id=alert.id,
-            ai_summary=stub[0],
-            ai_key_facts=stub[1],
-            ai_affected=stub[2],
-            ai_evidence=stub[3],
-            ai_remediation=stub[4],
-            ai_next_steps=stub[5],
-            cached=False,
-        )
+    if not result:
+        from app.ai.fallback import build_rule_based_triage
+
+        result = build_rule_based_triage(alert_dict)
+    alert.ai_summary = result.get("summary", "")
+    alert.ai_key_facts = result.get("key_facts") or {}
+    alert.ai_affected = result.get("affected") or {}
+    alert.ai_evidence = result.get("evidence") or {}
+    alert.ai_remediation = result.get("remediation") or {}
+    alert.ai_next_steps = result.get("next_steps") or {}
+    alert.updated_at = datetime.now(timezone.utc)
+    await db.flush()
+    await db.commit()
+    return SummarizeResponse(
+        alert_id=alert.id,
+        ai_summary=alert.ai_summary,
+        ai_key_facts=alert.ai_key_facts,
+        ai_affected=alert.ai_affected,
+        ai_evidence=alert.ai_evidence,
+        ai_remediation=alert.ai_remediation,
+        ai_next_steps=alert.ai_next_steps,
+        cached=False,
+    )

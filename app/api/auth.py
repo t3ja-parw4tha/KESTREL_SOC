@@ -153,8 +153,10 @@ async def first_time_setup(
     body: LoginRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Create first admin user. Only works if no users exist."""
-    count_r = await db.execute(select(func.count()).select_from(User))
+    """Create first admin user. Only works if no real users exist."""
+    count_r = await db.execute(
+        select(func.count()).select_from(User).where(User.username != "demo-analyst")
+    )
     count = count_r.scalar()
     if count and count > 0:
         raise HTTPException(
@@ -179,10 +181,86 @@ async def first_time_setup(
 
 @router.get("/setup-status")
 async def setup_status(db: AsyncSession = Depends(get_db)):
-    """Check if initial setup is complete."""
-    count_r = await db.execute(select(func.count()).select_from(User))
+    """Check if initial setup is complete. The demo analyst does not count."""
+    count_r = await db.execute(
+        select(func.count()).select_from(User).where(User.username != "demo-analyst")
+    )
     count = count_r.scalar() or 0
     return {"setup_complete": count > 0}
+
+
+@router.get("/demo-status")
+async def demo_status():
+    """Public flag used by the frontend to start a seamless demo session."""
+    settings = get_settings()
+    return {
+        "demo_mode": bool(settings.demo_mode),
+        "strict_auth": not bool(settings.demo_mode),
+    }
+
+
+@router.post("/demo-session")
+async def demo_session(
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+):
+    """Issue a real JWT for the demo analyst when DEMO_MODE is enabled.
+
+    Protected APIs still require this token. When DEMO_MODE is false the
+    endpoint returns 404 so production deployments stay fail-closed.
+    """
+    import secrets
+
+    settings = get_settings()
+    if not settings.demo_mode:
+        raise HTTPException(status_code=404, detail="Demo mode is disabled")
+
+    username = "demo-analyst"
+    result = await db.execute(select(User).where(User.username == username))
+    user = result.scalar_one_or_none()
+    if user is None:
+        user = User(
+            username=username,
+            email="demo-analyst@kestrel.local",
+            password_hash=hash_password(secrets.token_urlsafe(24) + "Aa1!"),
+            role="senior_analyst",
+            is_active=True,
+            updated_at=datetime.now(timezone.utc),
+        )
+        db.add(user)
+        await db.flush()
+    elif not user.is_active:
+        raise HTTPException(status_code=403, detail="Demo analyst account is disabled")
+
+    # Demo sessions always use the fixed senior_analyst role.
+    demo_role = "senior_analyst"
+    access_token, _ = create_access_token(user.id, demo_role)
+    refresh_token, refresh_jti = create_refresh_token(user.id, demo_role)
+    client_ip = request.client.host if request.client else None
+    await create_session(
+        db,
+        user.id,
+        refresh_jti,
+        client_ip,
+        request.headers.get("user-agent"),
+    )
+    _add_identity_audit(
+        db,
+        action="auth.demo_session",
+        actor=str(user.id),
+        target=str(user.id),
+        details={"username": user.username, "role": demo_role, "ip_address": client_ip},
+    )
+    expires_in = getattr(settings, "access_token_expire_minutes", 15) * 60
+    _set_refresh_cookie(response, refresh_token)
+    return {
+        "access_token": access_token,
+        "token_type": "bearer",
+        "expires_in": expires_in,
+        "user": {"id": str(user.id), "username": user.username, "role": demo_role},
+        "demo_mode": True,
+    }
 
 
 @router.get("/csrf-token")
@@ -334,6 +412,15 @@ async def refresh(
         raise HTTPException(status_code=401, detail="Token revoked")
     user_id = int(payload["sub"])
     role = payload.get("role", "analyst")
+    user = await db.get(User, user_id)
+    if user is None or not user.is_active:
+        _clear_refresh_cookie(response)
+        raise HTTPException(status_code=401, detail="Invalid refresh token")
+    if user.username == "demo-analyst":
+        if not get_settings().demo_mode:
+            _clear_refresh_cookie(response)
+            raise HTTPException(status_code=401, detail="Demo mode is disabled")
+        role = "senior_analyst"
     # Revoke old refresh (rotation) and delete its session row
     await blocklist_add(db, jti, datetime.fromtimestamp(payload["exp"], tz=timezone.utc))
     await db.execute(delete(Session).where(Session.refresh_jti == jti))
@@ -355,7 +442,6 @@ async def refresh(
         target=str(user_id),
         details={"user_id": user_id, "role": role, "ip_address": client_ip},
     )
-    from app.config import get_settings
     settings = get_settings()
     expires_in = getattr(settings, "access_token_expire_minutes", 15) * 60
     _set_refresh_cookie(response, refresh_token)

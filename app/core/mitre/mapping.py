@@ -163,8 +163,48 @@ def map_alert_to_techniques(alert: "NormalizedAlert") -> list[MitreTechnique]:
         add("T1110")
     if source_lower == "guardduty":
         add("T1190")   # Exploit Public-Facing Application
+    if source_lower == "purview":
+        _map_purview_dlp(alert, add)
 
     return result
+
+
+def _map_purview_dlp(alert: "NormalizedAlert", add) -> None:
+    """Map Purview DLP / Insider Risk alerts onto Collection and Exfiltration."""
+    raw = alert.raw or {}
+    alert_type = (
+        (alert.alert_type or "")
+        or str(raw.get("AlertType") or raw.get("alert_type") or raw.get("Operation") or "")
+    ).lower()
+    title = (alert.title or "").lower()
+    blob = f"{alert_type} {title}"
+    add("T1213")
+    if _has_token(blob, ("usb", "removable", "physical")):
+        add("T1052")
+        add("T1074")
+    if _has_token(blob, ("email", "outbound", "exchange")):
+        add("T1114")
+        add("T1567")
+    if _has_token(blob, ("share", "saas", "cloud", "sharepoint", "onedrive")):
+        add("T1530")
+        add("T1567")
+    if _has_token(blob, ("copilot", "prompt", "ai")):
+        add("T1213")
+        add("T1567")
+    if _has_token(blob, ("bulk", "download", "insider")):
+        add("T1530")
+        add("T1074")
+        add("T1567")
+    if not _has_token(blob, ("usb", "email", "share", "copilot", "prompt", "bulk", "insider")):
+        add("T1048")
+        add("T1567")
+
+
+def _has_token(blob: str, tokens: tuple[str, ...]) -> bool:
+    """Match whole tokens so short markers such as 'ai' do not hit substrings."""
+    import re
+
+    return any(re.search(rf"\b{re.escape(token)}\b", blob) for token in tokens)
 
 
 def get_mitre_techniques_for_alert(

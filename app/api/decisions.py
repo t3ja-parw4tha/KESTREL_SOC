@@ -65,8 +65,25 @@ async def list_decisions(
     _user: Annotated[dict, Depends(require_permission("alerts:read"))],
     db: AsyncSession = Depends(get_db),
 ):
-    """List decisions (stub)."""
-    return {"items": [], "total": 0}
+    """List recent decision-engine outputs."""
+    rows = (
+        await db.execute(
+            select(AlertDecision).order_by(AlertDecision.generated_at.desc()).limit(100)
+        )
+    ).scalars().all()
+    items = [
+        {
+            "id": row.id,
+            "alert_id": row.alert_id,
+            "risk_score": row.risk_score,
+            "risk_level": row.risk_level,
+            "confidence": row.confidence,
+            "incident_group_id": row.incident_group_id,
+            "engine_version": row.engine_version,
+        }
+        for row in rows
+    ]
+    return {"items": items, "total": len(items)}
 
 
 @router.post("/run", response_model=DecisionRunResponse)

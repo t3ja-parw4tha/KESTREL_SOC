@@ -23,6 +23,7 @@ class NormalizedAlert:
     dest_ip: str | None = None
     mitre_techniques: list[dict[str, str]] | None = None
     enrichment: dict[str, Any] | None = None
+    incident_group_id: str | None = None
 
 
 @dataclass

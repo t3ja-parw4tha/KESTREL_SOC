@@ -1,6 +1,6 @@
 /** Centralized route paths — change here, fixes everywhere */
 export const ROUTES = {
-  dashboard:   '/app/dashboard',
+  dashboard:   '/app',
   alerts:      '/app/alerts',
   incidents:   '/app/incidents',
   mitre:       '/app/mitre',

@@ -194,6 +194,14 @@ const BUILTIN_TEMPLATES: LibraryTemplate[] = [
     conditions: [{ field: 'category', operator: 'contains', value: 'identity' }, { field: 'title', operator: 'contains', value: 'brute' }],
     actions: [{ type: 'add_tag', value: 'BRUTEFORCE_TRIAGE' }, { type: 'set_status', value: 'in_progress' }, { type: 'assign_to', value: 'identity-ir-queue' }],
   },
+  {
+    key: 'dlp_enforcement',
+    name: 'Purview DLP Enforcement — Contain and Notify',
+    description: 'Assess Audit-to-Block impact, queue share revocation, and route Purview DLP alerts to the DLP response queue.',
+    trigger_type: 'alert_created',
+    conditions: [{ field: 'source', operator: 'equals', value: 'Purview' }, { field: 'category', operator: 'equals', value: 'Data' }],
+    actions: [{ type: 'add_tag', value: 'DLP_ENFORCEMENT' }, { type: 'set_status', value: 'in_progress' }, { type: 'assign_to', value: 'dlp-ir-queue' }],
+  },
 ]
 
 function PlaybookLibrarySection({ onImport }: { onImport: (tpl: LibraryTemplate) => void }) {

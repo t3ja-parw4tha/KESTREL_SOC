@@ -3,7 +3,7 @@
 from app.core.decision_engine.types import DecisionInput
 
 _KNOWN_SOURCES = frozenset(
-    {"Sentinel", "Suricata", "GuardDuty", "WindowsEventLog", "Defender", "Syslog"}
+    {"Sentinel", "Suricata", "GuardDuty", "WindowsEventLog", "Defender", "Syslog", "Purview", "Zeek", "Snort"}
 )
 
 
