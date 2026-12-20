@@ -5,11 +5,13 @@ import logging
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import alerts, audit, auth, dashboard, decisions, health, ai, ai_assistant, incidents, ingest, mitre, pages, reports, security_dashboard, sources, sso, playbooks, settings as settings_router, suppression, assets, evidence, watchlist, detection_rules, compliance, threat_attribution, custom_dashboards, scheduled_reports, cases, hunting, resilience, demo
@@ -218,6 +220,9 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(security_dashboard.router, prefix="/api/v1")
     app.include_router(pages.router)
+    static_dir = Path(__file__).resolve().parent / "static"
+    if static_dir.exists():
+        app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
     return app
 

@@ -34,7 +34,7 @@ jobs:
           # This value is not a deployed credential.
           SECRET_KEY: ci-api-security-smoke-secret-key-not-for-production
           ENVIRONMENT: development
-          DEMO_MODE: "true"
+          DEMO_MODE: "false"
         run: |
           nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
           for i in {1..30}; do
@@ -250,7 +250,7 @@ jobs:
           # This value is not a deployed credential.
           SECRET_KEY: ci-api-security-smoke-secret-key-not-for-production
           ENVIRONMENT: development
-          DEMO_MODE: "true"
+          DEMO_MODE: "false"
         run: |
           nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
           for i in {1..30}; do
@@ -273,8 +273,9 @@ jobs:
             zap-baseline.py \
             -t http://127.0.0.1:8000 \
             -m 5 \
-            -J /zap/wrk/zap-report.json \
-            -r /zap/wrk/zap-report.html
+            -c zap-baseline.conf \
+            -J zap-report.json \
+            -r zap-report.html
 
       - name: Upload ZAP reports
         if: always()

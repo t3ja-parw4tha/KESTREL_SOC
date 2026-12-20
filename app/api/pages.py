@@ -14,6 +14,7 @@ from app.models import Alert, AlertDecision
 from app.models.alert import AlertSeverity, AlertStatus
 from app.core.mitre.techniques import TECHNIQUES
 from app.api.mitre import TACTICS_LIST
+from app.security.rbac import require_permission
 
 try:
     from fastapi.templating import Jinja2Templates
@@ -27,7 +28,10 @@ if not TEMPLATES_DIR.exists():
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
-router = APIRouter(tags=["pages"])
+router = APIRouter(
+    tags=["pages"],
+    dependencies=[Depends(require_permission("dashboard:read"))],
+)
 
 
 def _severity_color(severity: str) -> str:

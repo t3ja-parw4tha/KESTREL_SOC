@@ -13,7 +13,7 @@
       </div>
       <span class="text-soc-text font-medium">{{ alert.risk_score or 0 }}</span>
     </div>
-    <select class="rounded border border-soc-border bg-soc-bg text-soc-text px-2 py-1 text-sm" onchange="fetch('/api/v1/alerts/{{ alert.id }}', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: this.value }) }).then(() => location.reload())">
+    <select class="rounded border border-soc-border bg-soc-bg text-soc-text px-2 py-1 text-sm" data-alert-status="{{ alert.id }}">
       <option value="open" {% if alert.status and alert.status.value == 'open' %}selected{% endif %}>Open</option>
       <option value="in_progress" {% if alert.status and alert.status.value == 'in_progress' %}selected{% endif %}>In Progress</option>
       <option value="resolved" {% if alert.status and alert.status.value == 'resolved' %}selected{% endif %}>Resolved</option>

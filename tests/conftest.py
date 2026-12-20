@@ -4,8 +4,8 @@ import os
 
 # Force test DB before any app imports so engine and Settings use this URL (overrides .env).
 os.environ["DATABASE_URL"] = "sqlite:///./pytest_soc_platform.db"
-# Keep security tests fail-closed: demo session is opt-in per test.
-os.environ.setdefault("DEMO_MODE", "false")
+# Default startup is fail-closed. Demo-mode tests must set DEMO_MODE=true explicitly.
+os.environ["DEMO_MODE"] = "false"
 
 import pytest
 from httpx import ASGITransport, AsyncClient

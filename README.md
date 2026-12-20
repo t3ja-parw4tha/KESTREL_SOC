@@ -144,17 +144,15 @@ npm run dev
 
 Go to `http://localhost:5173`
 
-With the default `DEMO_MODE=true`, KESTREL opens **directly on the live SOC dashboard** and starts a seamless demo analyst session. No login or sign-up is required for the portfolio walkthrough.
+By default `DEMO_MODE=false`, so KESTREL opens the landing page and requires the setup wizard or login. Protected routes return 401 without a JWT, and no demo token is issued automatically.
 
-Click **Live Demo / Attack Replay** on the dashboard to ingest three synthetic multi-stage scenarios:
+For a local synthetic walkthrough only, set `DEMO_MODE=true` before starting the API. That opt-in starts a demo analyst session and opens the dashboard. Click **Live Demo / Attack Replay** on the dashboard to ingest three synthetic multi-stage scenarios:
 
 1. Brute-force and credential compromise
 2. Microsoft Purview DLP data exfiltration
 3. Endpoint malware lateral movement
 
-The replay uses the real ingest pipeline: parsers, MITRE mapping, risk scoring, correlation, and playbooks. If OpenAI/Anthropic keys are absent, rule-based triage is used automatically.
-
-Set `DEMO_MODE=false` to restore the landing page, setup wizard, and strict login flow. Backend JWT/RBAC enforcement stays enabled in both modes.
+The replay uses the real ingest pipeline: parsers, MITRE mapping, risk scoring, correlation, and playbooks. If OpenAI/Anthropic keys are absent, rule-based triage is used automatically. Backend JWT/RBAC enforcement stays enabled in both modes.
 
 ---
 
@@ -540,7 +538,7 @@ KESTREL is built with secure defaults appropriate for SOC environments:
 | `ABUSEIPDB_API_KEY` | No | AbuseIPDB API key (enrichment) |
 | `SLACK_WEBHOOK_URL` | No | Slack incoming webhook (notifications) |
 | `DEBUG` | No | `true` for development (default: false) |
-| `DEMO_MODE` | No | `true` (default) enables the seamless dashboard demo session. Set `false` for strict login. Protected APIs still require JWT. |
+| `DEMO_MODE` | No | Default `false` requires login. Set `true` only as an explicit local opt-in for the synthetic dashboard demo session. Protected APIs still require JWT. |
 
 All of these can be set through the Settings UI after first login — no need to edit `.env` manually.
 

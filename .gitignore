@@ -99,3 +99,6 @@ kestrel-core-engine-main/
 # Local security tool outputs (repo root)
 /bandit-report.json
 /audit-report.json
+/zap-report.json
+/zap-report.html
+/zap.yaml
