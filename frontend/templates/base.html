@@ -73,11 +73,20 @@
     document.addEventListener('change', function (event) {
       var select = event.target.closest('[data-alert-status]');
       if (!select) return;
-      fetch('/api/v1/alerts/' + select.getAttribute('data-alert-status'), {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: select.value })
-      }).then(function () { location.reload(); });
+      fetch('/api/v1/auth/csrf-token', { credentials: 'include' })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          return fetch('/api/v1/alerts/' + select.getAttribute('data-alert-status'), {
+            method: 'PATCH',
+            credentials: 'include',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': data.csrf_token || ''
+            },
+            body: JSON.stringify({ status: select.value })
+          });
+        })
+        .then(function () { location.reload(); });
     });
   </script>
   {% block scripts %}{% endblock %}

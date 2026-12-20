@@ -369,7 +369,7 @@ def setup_security(app: FastAPI) -> None:
         allow_origins=origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER, "X-API-Key"],
+        allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER, "X-API-Key", "X-CSRF-Token"],
         expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", REQUEST_ID_HEADER],
         max_age=3600,
     )

@@ -5,7 +5,8 @@ import secrets
 
 from fastapi import Depends, HTTPException, Request
 
-from app.security.rbac import get_current_user
+from app.security.auth import REFRESH_TOKEN_COOKIE
+from app.security.rbac import get_current_user_or_cookie
 
 CSRF_SESSION_KEY = "csrf_token"
 CSRF_HEADER = "X-CSRF-Token"
@@ -20,7 +21,7 @@ def generate_csrf_token() -> str:
 
 async def get_csrf_token(
     request: Request,
-    _user: dict = Depends(get_current_user),
+    _user: dict = Depends(get_current_user_or_cookie),
 ) -> dict:
     """Generate and store a CSRF token in the server-side session."""
     token = request.session.get(CSRF_SESSION_KEY)
@@ -44,11 +45,14 @@ async def verify_csrf(request: Request) -> None:
         return
 
     session_token: str = request.session.get(CSRF_SESSION_KEY, "")
+    has_bearer = (request.headers.get("Authorization") or "").startswith("Bearer ")
+    has_refresh_cookie = bool(request.cookies.get(REFRESH_TOKEN_COOKIE))
 
-    # No session token means this is a non-browser API client — skip enforcement.
-    # When a browser user is logged in, the session token is always set after
-    # the initial GET /auth/csrf-token call made post-login.
+    # Cookie-authenticated browser mutations must present a CSRF token.
+    # Bearer API clients without a CSRF session remain exempt.
     if not session_token:
+        if has_refresh_cookie and not has_bearer:
+            raise HTTPException(status_code=403, detail="CSRF token missing")
         return
 
     header_token: str = request.headers.get(CSRF_HEADER, "")

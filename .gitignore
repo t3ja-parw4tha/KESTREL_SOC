@@ -101,4 +101,5 @@ kestrel-core-engine-main/
 /audit-report.json
 /zap-report.json
 /zap-report.html
+/zap-scan.log
 /zap.yaml

@@ -266,8 +266,13 @@ jobs:
 
       - name: OWASP ZAP baseline scan
         run: |
+          set -euo pipefail
+          # ZAP runs as an unprivileged container user; make the workspace writable
+          # and run as the runner UID so report files can be created.
+          chmod 0777 "${PWD}"
           docker run --rm \
             --network host \
+            --user "$(id -u):$(id -g)" \
             -v "${PWD}:/zap/wrk/:rw" \
             ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py \
@@ -275,7 +280,18 @@ jobs:
             -m 5 \
             -c zap-baseline.conf \
             -J zap-report.json \
-            -r zap-report.html
+            -r zap-report.html \
+            | tee zap-scan.log
+          if grep -q "AccessDeniedException" zap-scan.log; then
+            echo "FAIL: ZAP reported AccessDeniedException while writing reports"
+            exit 1
+          fi
+          if grep -q "Permission denied" zap-scan.log; then
+            echo "FAIL: ZAP reported a permission error while writing reports"
+            exit 1
+          fi
+          test -s zap-report.html
+          test -s zap-report.json
 
       - name: Upload ZAP reports
         if: always()
@@ -285,5 +301,6 @@ jobs:
           path: |
             zap-report.json
             zap-report.html
+            zap-scan.log
             uvicorn.log
-          if-no-files-found: warn
+          if-no-files-found: error

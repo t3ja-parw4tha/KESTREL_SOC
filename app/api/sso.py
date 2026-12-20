@@ -62,7 +62,10 @@ def _set_refresh_cookie(response: Response, token: str) -> None:
         value=token,
         max_age=REFRESH_COOKIE_MAX_AGE,
         httponly=True,
-        secure=not get_settings().debug,
+        secure=(
+            not get_settings().debug
+            and get_settings().environment.lower() not in {"development", "test", "local"}
+        ),
         samesite="lax",
         path="/",
     )

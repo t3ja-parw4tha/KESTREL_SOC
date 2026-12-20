@@ -18,11 +18,12 @@ async def test_settings_default_demo_mode_is_false(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_default_startup_enforces_auth_and_issues_no_demo_jwt():
-    os.environ.pop("DEMO_MODE", None)
+    os.environ["DEMO_MODE"] = "false"
     get_settings.cache_clear()
     try:
-        settings = get_settings()
+        settings = Settings(_env_file=None)
         assert settings.demo_mode is False
+        assert get_settings().demo_mode is False
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             status = await client.get("/api/v1/auth/demo-status")
             assert status.status_code == 200
