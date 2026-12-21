@@ -4,9 +4,11 @@ import hmac
 import secrets
 
 from fastapi import Depends, HTTPException, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database import get_db
 from app.security.auth import REFRESH_TOKEN_COOKIE
-from app.security.rbac import get_current_user_or_cookie
+from app.security.rbac import get_current_user_optional, get_current_user_or_cookie
 
 CSRF_SESSION_KEY = "csrf_token"
 CSRF_HEADER = "X-CSRF-Token"
@@ -31,7 +33,10 @@ async def get_csrf_token(
     return {"csrf_token": token}
 
 
-async def verify_csrf(request: Request) -> None:
+async def verify_csrf(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> None:
     """FastAPI dependency: validate CSRF token on state-changing requests.
 
     Safe methods (GET, HEAD, OPTIONS) are always skipped.
@@ -45,13 +50,15 @@ async def verify_csrf(request: Request) -> None:
         return
 
     session_token: str = request.session.get(CSRF_SESSION_KEY, "")
-    has_bearer = (request.headers.get("Authorization") or "").startswith("Bearer ")
     has_refresh_cookie = bool(request.cookies.get(REFRESH_TOKEN_COOKIE))
+    # A dummy or invalid Authorization header must not skip CSRF. Only a verified
+    # Bearer access token counts as API-client authentication.
+    valid_bearer = await get_current_user_optional(request, db) is not None
 
     # Cookie-authenticated browser mutations must present a CSRF token.
-    # Bearer API clients without a CSRF session remain exempt.
+    # Valid Bearer API clients without a CSRF session remain exempt.
     if not session_token:
-        if has_refresh_cookie and not has_bearer:
+        if has_refresh_cookie and not valid_bearer:
             raise HTTPException(status_code=403, detail="CSRF token missing")
         return
 
