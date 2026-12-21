@@ -7,6 +7,7 @@ Apply require_permission(permission) to protected routes; logs to audit table.
 from typing import Annotated
 
 from fastapi import Depends, Request
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
@@ -150,6 +151,54 @@ async def get_current_user_optional(
     return payload
 
 
+async def get_user_from_refresh_cookie(
+    request: Request,
+    db: AsyncSession,
+) -> dict | None:
+    """Authenticate browser navigation with the httpOnly refresh-session cookie."""
+    from app.config import get_settings
+    from app.models import Session, User
+    from app.security.auth import REFRESH_TOKEN_COOKIE
+
+    token = request.cookies.get(REFRESH_TOKEN_COOKIE)
+    if not token:
+        return None
+    try:
+        payload = verify_token(token)
+    except SecurityError:
+        return None
+    if payload.get("type") != "refresh":
+        return None
+    jti = payload.get("jti") or ""
+    if not jti or await blocklist_check(db, jti):
+        return None
+    try:
+        user_id = int(payload["sub"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    session_row = (
+        await db.execute(select(Session).where(Session.refresh_jti == jti))
+    ).scalar_one_or_none()
+    if session_row is None:
+        return None
+    user = await db.get(User, user_id)
+    if user is None or not user.is_active:
+        return None
+    role = user.role
+    if user.username == "demo-analyst":
+        if not get_settings().demo_mode:
+            return None
+        role = "senior_analyst"
+    request.state.auth_via_cookie = True
+    return {
+        "sub": str(user.id),
+        "role": role,
+        "username": user.username,
+        "type": "refresh",
+        "jti": jti,
+    }
+
+
 async def get_current_user(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -158,6 +207,20 @@ async def get_current_user(
     Require valid access token. Returns 401 if missing/invalid/blocklisted.
     """
     payload = await get_current_user_optional(request, db)
+    if payload is None:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return payload
+
+
+async def get_current_user_or_cookie(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Accept a Bearer access token or the refresh-session cookie."""
+    payload = await get_current_user_optional(request, db)
+    if payload is None:
+        payload = await get_user_from_refresh_cookie(request, db)
     if payload is None:
         from fastapi import HTTPException
         raise HTTPException(status_code=401, detail="Not authenticated")
@@ -201,6 +264,24 @@ def require_permission(permission: str):
         )
         db.add(audit)
         await db.flush()
+        return user
+
+    return _dep
+
+
+def require_permission_or_cookie(permission: str):
+    """Like require_permission, but also accepts the refresh-session cookie."""
+    from fastapi import HTTPException
+
+    async def _dep(
+        request: Request,
+        db: Annotated[AsyncSession, Depends(get_db)],
+        user: Annotated[dict, Depends(get_current_user_or_cookie)],
+    ):
+        role = user.get("role") or "analyst"
+        allowed = get_role_permissions(role)
+        if permission not in allowed:
+            raise HTTPException(status_code=403, detail="Insufficient permission")
         return user
 
     return _dep

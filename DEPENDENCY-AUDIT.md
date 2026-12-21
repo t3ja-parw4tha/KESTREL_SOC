@@ -70,30 +70,31 @@ The following packages were explicitly checked for CVE exposure and confirmed **
 
 | Package | Version Pinned | CVEs / Advisories Checked | Status |
 |---|---|---|---|
-| `axios` | `1.13.6` | **Checked:** CVE-2024-39338 (SSRF) affects < 1.7.4. Version 1.13.6 > 1.7.4 — safe. | PASS |
+| `axios` | `1.22.0` | Upgraded from 1.13.6 to clear GHSA-related Axios advisories in the 1.x line. | PASS |
 | `react` | `18.3.1` | No critical CVEs in 18.3.x. | PASS |
 | `react-dom` | `18.3.1` | No critical CVEs. | PASS |
-| `react-router-dom` | `6.30.3` | No critical CVEs in 6.x. | PASS |
+| `react-router-dom` | `7.18.8` | Upgraded from 6.30.3 because 6.x/7.17 remain in GHSA-wrjc-x8rr-h8h6 and related advisories. | PASS |
 | `@tanstack/react-query` | `5.40.0` | No known CVEs. | PASS |
-| `dompurify` | `3.3.1` | No known CVEs in 3.x. 3.1.x+ is the safe baseline. | PASS |
+| `dompurify` | `3.5.2` | Upgraded from 3.3.1 to clear GHSA-h8r8-wccr-v5f2 and related XSS advisories. | PASS |
 | `framer-motion` | `12.36.0` | No known CVEs. | PASS |
 | `recharts` | `2.12.7` | No known CVEs. | PASS |
 | `tailwind-merge` | `2.5.0` | No known CVEs. | PASS |
 | `lucide-react` | `0.396.0` | No known CVEs. | PASS |
 | `sonner` | `1.5.0` | No known CVEs. | PASS |
 | `clsx` | `2.1.1` | No known CVEs. | PASS |
-| `vite` | `5.4.21` | CVE-2025-30208 affects Vite < 5.4.15. Version 5.4.21 is safe. | PASS |
+| `vite` | `6.4.6` | Upgraded from 5.4.21. Nested Vite 5 copies previously pulled by Vitest 2 are gone after the Vitest 5 upgrade. | PASS |
+| `postcss` | `8.5.35` | Upgraded from 8.4.47 to clear GHSA-qx2v-qp2m-jg93 and related advisories. | PASS |
 | `typescript` | `5.9.3` | No critical CVEs. | PASS |
-| `vitest` | `2.1.9` | No known CVEs. | PASS |
-| `eslint` | `8.57.0` | No critical CVEs. | PASS |
+| `vitest` | `5.1.2` | Upgraded from 2.1.9 to clear GHSA-5xrq-8626-4rwp, GHSA-82fw-gwwq-j7x9, and tinypool GHSA-5gmw-xhrv-c9v3 / GHSA-85c8-ppgw-ccpr. | PASS |
+| `eslint` | `8.57.0` | Remaining moderate transitive advisories in glob/minimatch; high/critical gate is clean. ESLint 10 is a breaking upgrade. | MONITOR |
 
 ### Version Pinning
 
 All frontend packages use exact version pins (no `*`, `^`, or `~` wildcards in production dependencies). This is the correct posture for a security-sensitive production application.
 
-### No Findings
+### Remaining moderate findings
 
-No high or critical CVEs found in the frontend dependency set at pinned versions.
+`npm audit --audit-level=high` is clean after the upgrades above. Remaining moderate advisories are transitive to ESLint 8 (`glob` GHSA-c6wh-w8c3-cv3g, `minimatch` GHSA-g3hv-75wg-m249 / GHSA-c859-jr93-m5j4). Remediating them requires ESLint 10 / typescript-eslint 8, which is a breaking lint-toolchain change and is deferred.
 
 ---
 
@@ -123,13 +124,13 @@ Any **critical** or **high** finding must block merge (fail-closed gate). Medium
 | Item | Result |
 |---|---|
 | Python backend packages scanned | PASS (1 medium finding remediated) |
-| Frontend packages scanned | PASS (no findings) |
+| Frontend packages scanned | PASS (no high/critical findings; moderate ESLint transitives remain) |
 | No `*` wildcard pins in production | PASS |
 | `cryptography` >= 42.0 (transitive) | Monitor via pip-audit in CI |
 | `pillow` not present | PASS |
 | `requests` not a direct dependency | PASS |
 | `pyjwt` >= 2.8.0 | PASS |
-| `axios` >= 1.7.4 | PASS (1.13.6) |
+| `axios` >= 1.7.4 | PASS (1.22.0) |
 | `sqlalchemy` >= 2.0.0 | PASS |
 | `fastapi` >= 0.111.0 | PASS |
 

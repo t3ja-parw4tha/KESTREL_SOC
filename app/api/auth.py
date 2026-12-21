@@ -25,6 +25,7 @@ from app.security.auth import (
     REFRESH_TOKEN_COOKIE,
     create_access_token,
     create_refresh_token,
+    refresh_cookie_secure,
     verify_token,
     blocklist_add,
     blocklist_check,
@@ -74,13 +75,13 @@ def _add_identity_audit(
     )
 
 
-def _set_refresh_cookie(response: Response, token: str) -> None:
+def _set_refresh_cookie(request: Request, response: Response, token: str) -> None:
     response.set_cookie(
         key=REFRESH_TOKEN_COOKIE,
         value=token,
         max_age=REFRESH_COOKIE_MAX_AGE,
         httponly=True,
-        secure=not get_settings().debug,
+        secure=refresh_cookie_secure(request),
         samesite="strict",
         path="/",
     )
@@ -144,7 +145,7 @@ async def login(
     from app.config import get_settings
     settings = get_settings()
     expires_in = getattr(settings, "access_token_expire_minutes", 15) * 60
-    _set_refresh_cookie(response, refresh_token)
+    _set_refresh_cookie(request, response, refresh_token)
     return LoginResponse(access_token=access_token, token_type="bearer", expires_in=expires_in)
 
 
@@ -253,7 +254,7 @@ async def demo_session(
         details={"username": user.username, "role": demo_role, "ip_address": client_ip},
     )
     expires_in = getattr(settings, "access_token_expire_minutes", 15) * 60
-    _set_refresh_cookie(response, refresh_token)
+    _set_refresh_cookie(request, response, refresh_token)
     return {
         "access_token": access_token,
         "token_type": "bearer",
@@ -444,7 +445,7 @@ async def refresh(
     )
     settings = get_settings()
     expires_in = getattr(settings, "access_token_expire_minutes", 15) * 60
-    _set_refresh_cookie(response, refresh_token)
+    _set_refresh_cookie(request, response, refresh_token)
     return LoginResponse(access_token=access_token, token_type="bearer", expires_in=expires_in)
 
 

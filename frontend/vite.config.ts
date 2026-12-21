@@ -27,12 +27,8 @@ export default defineConfig({
     // Run each test file in its own worker (isolate=true) to prevent OOM
     isolate: true,
     pool: 'threads',
-    poolOptions: {
-      threads: {
-        maxThreads: 2,
-        minThreads: 1,
-      },
-    },
+    maxWorkers: 2,
+    minWorkers: 1,
     // Exclude ProtectedRoute standalone file — those tests are co-located in
     // AuthContext.test.tsx to share the worker's loaded module state
     exclude: [

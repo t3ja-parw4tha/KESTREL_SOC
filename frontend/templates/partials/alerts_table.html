@@ -15,7 +15,7 @@
   <tbody>
     {% for a in alerts %}
     <tr class="border-b border-soc-border/50 hover:bg-soc-border/30 cursor-pointer"
-        onclick="window.location.href='/alerts/{{ a.id }}'">
+        data-alert-href="/alerts/{{ a.id }}">
       <td class="py-2 pr-2"><span class="rounded px-1.5 py-0.5 text-xs font-medium text-white" style="background-color:{{ severity_color(a.severity.value if a.severity else '') }}">{{ a.severity.value if a.severity else '-' }}</span></td>
       <td class="py-2 pr-2 text-soc-text">{{ a.title[:60] if a.title else '' }}{% if a.title and a.title|length > 60 %}...{% endif %}</td>
       <td class="py-2 pr-2 text-soc-muted">{{ a.source }}</td>

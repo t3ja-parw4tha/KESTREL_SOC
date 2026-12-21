@@ -14,7 +14,7 @@ from app.database import get_db
 from app.models import Alert, AlertDecision, AuditLog, User
 from app.models.alert import AlertStatus, AlertSeverity
 from app.schemas.alert import CommentSchema
-from app.security.rbac import require_permission, get_role_permissions
+from app.security.rbac import require_permission, require_permission_or_cookie, get_role_permissions
 from app.security.csrf import verify_csrf
 
 router = APIRouter(prefix="/alerts", tags=["alerts"])
@@ -408,7 +408,7 @@ async def bulk_update_alerts(
 async def update_alert(
     alert_id: str,
     body: AlertPatchRequest,
-    _user: Annotated[dict, Depends(require_permission("alerts:update_status"))],
+    _user: Annotated[dict, Depends(require_permission_or_cookie("alerts:update_status"))],
     _csrf: None = Depends(verify_csrf),
     db: AsyncSession = Depends(get_db),
 ):

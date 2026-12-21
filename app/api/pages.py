@@ -14,6 +14,7 @@ from app.models import Alert, AlertDecision
 from app.models.alert import AlertSeverity, AlertStatus
 from app.core.mitre.techniques import TECHNIQUES
 from app.api.mitre import TACTICS_LIST
+from app.security.rbac import get_current_user_or_cookie, get_role_permissions
 
 try:
     from fastapi.templating import Jinja2Templates
@@ -27,7 +28,22 @@ if not TEMPLATES_DIR.exists():
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
-router = APIRouter(tags=["pages"])
+async def require_page_access(
+    user: dict = Depends(get_current_user_or_cookie),
+) -> dict:
+    """Protect legacy HTML pages for Bearer clients and browser cookie sessions."""
+    from fastapi import HTTPException
+
+    role = user.get("role") or "analyst"
+    if "dashboard:read" not in get_role_permissions(role):
+        raise HTTPException(status_code=403, detail="Insufficient permission")
+    return user
+
+
+router = APIRouter(
+    tags=["pages"],
+    dependencies=[Depends(require_page_access)],
+)
 
 
 def _severity_color(severity: str) -> str:

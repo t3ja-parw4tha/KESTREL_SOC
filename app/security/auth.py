@@ -22,9 +22,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError, InvalidHashError
 
+from fastapi import Request
+
 from app.config import get_settings
 from app.models import ApiKey, FailedLogin, Session, TokenBlocklist
 from app.security.common_passwords import COMMON_PASSWORDS
+from app.security.config_hardening import is_production
 from app.security.exceptions import SecurityError
 
 logger = logging.getLogger(__name__)
@@ -34,6 +37,23 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 15
 REFRESH_TOKEN_EXPIRE_DAYS = 7
 REFRESH_TOKEN_COOKIE = "soc_refresh_token"
 API_KEY_PREFIX = "soc_"
+
+
+def refresh_cookie_secure(request: Request) -> bool:
+    """Return whether the refresh session cookie must carry the Secure flag.
+
+    Production (`ENVIRONMENT=production`, `ENV=production`, or `PRODUCTION=1`)
+    and any HTTPS request always set Secure. Local HTTP in development, test,
+    or debug may omit it so browsers keep the cookie used by the legacy pages.
+    """
+    if is_production():
+        return True
+    if request.url.scheme == "https":
+        return True
+    settings = get_settings()
+    if settings.debug:
+        return False
+    return settings.environment.lower() not in {"development", "test", "local"}
 PASSWORD_MIN_LENGTH = 12
 PROGRESSIVE_DELAYS = (1, 2, 4, 8, 16)  # seconds between attempts
 ALERT_FAILURE_THRESHOLD = 3

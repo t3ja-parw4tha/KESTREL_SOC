@@ -117,7 +117,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             "default-src 'self'; "
             f"script-src 'self' 'nonce-{nonce}'; "
             "style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data: https:; "
+            "img-src 'self' data:; "
             "font-src 'self'; "
             "connect-src 'self' https://api.virustotal.com https://api.abuseipdb.com; "
             "frame-ancestors 'none'; "
@@ -135,6 +135,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
         response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        response.headers["Cross-Origin-Embedder-Policy"] = "require-corp"
         if "Server" in response.headers:
             del response.headers["Server"]
         if "X-Powered-By" in response.headers:
@@ -368,7 +369,7 @@ def setup_security(app: FastAPI) -> None:
         allow_origins=origins,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER, "X-API-Key"],
+        allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER, "X-API-Key", "X-CSRF-Token"],
         expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", REQUEST_ID_HEADER],
         max_age=3600,
     )

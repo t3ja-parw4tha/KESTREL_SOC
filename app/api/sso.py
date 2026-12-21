@@ -21,10 +21,10 @@ from app.security.auth import (
     create_access_token,
     create_refresh_token,
     create_session,
+    refresh_cookie_secure,
     REFRESH_TOKEN_COOKIE,
     hash_password,
 )
-from app.config import get_settings
 from app.security.rbac import require_permission
 from app.services.ldap_sync import fetch_ldap_users
 
@@ -56,13 +56,13 @@ class GroupRoleMappingResponse(BaseModel):
     created_at: datetime | None
     updated_at: datetime | None
 
-def _set_refresh_cookie(response: Response, token: str) -> None:
+def _set_refresh_cookie(request: Request, response: Response, token: str) -> None:
     response.set_cookie(
         key=REFRESH_TOKEN_COOKIE,
         value=token,
         max_age=REFRESH_COOKIE_MAX_AGE,
         httponly=True,
-        secure=not get_settings().debug,
+        secure=refresh_cookie_secure(request),
         samesite="lax",
         path="/",
     )
@@ -415,7 +415,7 @@ async def sso_callback(
         samesite="lax",
         path="/"
     )
-    _set_refresh_cookie(response, refresh_token)
+    _set_refresh_cookie(request, response, refresh_token)
     
     return response
 

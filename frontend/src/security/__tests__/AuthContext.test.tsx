@@ -109,6 +109,23 @@ describe('AuthProvider', () => {
     expect(screen.getByTestId('username').textContent).toBe('testuser')
   })
 
+  it('does not request a demo session when demo mode is disabled', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo) => {
+      const url = String(input)
+      if (url.includes('/api/v1/auth/demo-status')) {
+        return { ok: true, json: async () => ({ demo_mode: false, strict_auth: true }) } as Response
+      }
+      return { ok: false } as Response
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    render(<AuthProvider><Consumer /></AuthProvider>)
+    await act(async () => {})
+
+    expect(screen.getByTestId('authenticated').textContent).toBe('false')
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/v1/auth/demo-session'))).toBe(false)
+  })
+
   it('does not hydrate from sessionStorage when token is expired', async () => {
     const expiredToken = makeToken('analyst', -3600) // expired 1 hour ago
     sessionStorage.setItem('kestrel_token', expiredToken)

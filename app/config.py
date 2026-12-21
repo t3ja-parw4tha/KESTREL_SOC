@@ -21,9 +21,9 @@ class Settings(BaseSettings):
     secret_key: SecretStr = SecretStr("change-me-in-production")
     debug: bool = False
     log_level: str = "INFO"
-    # Portfolio/demo default: frontend can obtain a seamless demo analyst session.
-    # Protected APIs still require a valid JWT. Set DEMO_MODE=false for strict auth.
-    demo_mode: bool = True
+    # Fail closed by default. Set DEMO_MODE=true only as an explicit local opt-in
+    # for synthetic walkthroughs. Protected APIs still require a valid JWT.
+    demo_mode: bool = False
     # Set RATE_LIMIT_ENABLED=false in tests / local dev when hammering the API.
     rate_limit_enabled: bool = True
 

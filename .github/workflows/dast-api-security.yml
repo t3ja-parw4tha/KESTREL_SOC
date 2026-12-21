@@ -34,7 +34,7 @@ jobs:
           # This value is not a deployed credential.
           SECRET_KEY: ci-api-security-smoke-secret-key-not-for-production
           ENVIRONMENT: development
-          DEMO_MODE: "true"
+          DEMO_MODE: "false"
         run: |
           nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
           for i in {1..30}; do
@@ -250,7 +250,7 @@ jobs:
           # This value is not a deployed credential.
           SECRET_KEY: ci-api-security-smoke-secret-key-not-for-production
           ENVIRONMENT: development
-          DEMO_MODE: "true"
+          DEMO_MODE: "false"
         run: |
           nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
           for i in {1..30}; do
@@ -266,15 +266,34 @@ jobs:
 
       - name: OWASP ZAP baseline scan
         run: |
+          set -euo pipefail
+          # Keep the image default zap user so ZAP can write /home/zap/zap.yaml.
+          # The GitHub runner UID cannot write that home directory, so reports go
+          # to a dedicated world-writable mount instead of remapping --user.
+          mkdir -p "${PWD}/zap-reports"
+          cp zap-baseline.conf "${PWD}/zap-reports/"
+          chmod 0777 "${PWD}/zap-reports"
           docker run --rm \
             --network host \
-            -v "${PWD}:/zap/wrk/:rw" \
+            -v "${PWD}/zap-reports:/zap/wrk:rw" \
             ghcr.io/zaproxy/zaproxy:stable \
             zap-baseline.py \
             -t http://127.0.0.1:8000 \
             -m 5 \
-            -J /zap/wrk/zap-report.json \
-            -r /zap/wrk/zap-report.html
+            -c zap-baseline.conf \
+            -J zap-report.json \
+            -r zap-report.html \
+            | tee zap-scan.log
+          if grep -q "AccessDeniedException" zap-scan.log; then
+            echo "FAIL: ZAP reported AccessDeniedException while writing reports"
+            exit 1
+          fi
+          if grep -q "Permission denied" zap-scan.log; then
+            echo "FAIL: ZAP reported a permission error while writing reports"
+            exit 1
+          fi
+          test -s zap-reports/zap-report.html
+          test -s zap-reports/zap-report.json
 
       - name: Upload ZAP reports
         if: always()
@@ -282,7 +301,8 @@ jobs:
         with:
           name: zap-baseline-report
           path: |
-            zap-report.json
-            zap-report.html
+            zap-reports/zap-report.json
+            zap-reports/zap-report.html
+            zap-scan.log
             uvicorn.log
-          if-no-files-found: warn
+          if-no-files-found: error
