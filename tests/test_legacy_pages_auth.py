@@ -86,6 +86,13 @@ async def test_cookie_authenticated_alert_update_requires_csrf_and_succeeds():
         )
         assert missing_csrf.status_code == 403
 
+        dummy_bearer = await client.patch(
+            f"/api/v1/alerts/{alert_id}",
+            json={"status": "in_progress"},
+            headers={"Authorization": "Bearer dummy"},
+        )
+        assert dummy_bearer.status_code == 403
+
         csrf = await client.get("/api/v1/auth/csrf-token")
         assert csrf.status_code == 200
         token = csrf.json()["csrf_token"]
